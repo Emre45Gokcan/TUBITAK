@@ -89,8 +89,11 @@ const optionalUuid = z.preprocess((value) => (value === "" || value === null ? u
 
 /** Fields of a POST /api/companion/talk form (besides the optional `audio` file). No user ids: those come from the session. */
 export const companionTalkSchema = z.object({
-  classroomId: z.uuid("Sınıf bulunamadı."),
+  /** Required for students (checked with the role); a teacher's persona sandbox has no class. */
+  classroomId: optionalUuid,
   sessionId: optionalUuid,
+  /** Teacher preview only: "default", "template:<key>", "persona:<id>" or "version:<id>". */
+  persona: z.string().max(80).optional(),
   text: z
     .string()
     .trim()

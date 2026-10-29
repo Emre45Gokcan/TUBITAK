@@ -43,7 +43,18 @@ describe("runTurn", () => {
     expect(providers.generateReply).toHaveBeenCalledWith(
       expect.objectContaining({ channel: "web", history, userText: "Türev nedir?" }),
     );
-    expect(providers.synthesize).toHaveBeenCalledWith("Harika bir soru!", "nova", "happy", "mp3");
+    expect(providers.synthesize).toHaveBeenCalledWith("Harika bir soru!", "nova", "happy", "mp3", "tr");
+    expect(providers.transcribe).toHaveBeenCalledWith(expect.any(Uint8Array), "tr");
+  });
+
+  it("uses the persona's language for speech-to-text and the voice", async () => {
+    const providers = fakeProviders();
+    await runTurn(
+      { ...base, config: { ...config, language: "en" }, input: { kind: "voice", wav: toneWav(1) }, speech: "mp3" },
+      providers,
+    );
+    expect(providers.transcribe).toHaveBeenCalledWith(expect.any(Uint8Array), "en");
+    expect(providers.synthesize).toHaveBeenCalledWith(expect.any(String), "nova", "happy", "mp3", "en");
   });
 
   it("text: skips speech-to-text", async () => {

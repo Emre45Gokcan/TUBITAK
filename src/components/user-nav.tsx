@@ -7,7 +7,9 @@ import { signOutAction } from "@/server/actions/auth";
 import { webRobotEnabled } from "@/server/companion/config";
 import { type CurrentUser, getCurrentUser } from "@/server/session";
 
-function linksFor(user: CurrentUser) {
+type NavItem = { href: string; label: string; except?: string[] };
+
+function linksFor(user: CurrentUser): NavItem[] {
   if (user.status !== "active") return [];
   switch (user.role) {
     case "admin":
@@ -18,10 +20,13 @@ function linksFor(user: CurrentUser) {
         { href: "/admin/robotlar", label: "Robotlar" },
       ];
     case "teacher":
-      return [{ href: "/ogretmen", label: "Sınıflarım" }];
+      return [
+        { href: "/ogretmen", label: "Sınıflarım", except: ["/ogretmen/personalar"] },
+        { href: "/ogretmen/personalar", label: "Personalar" },
+      ];
     case "student":
       return [
-        { href: "/ogrenci", label: "Sınıflarım" },
+        { href: "/ogrenci", label: "Sınıflarım", except: ["/ogrenci/robot"] },
         ...(webRobotEnabled() ? [{ href: "/ogrenci/robot", label: "Web robotu" }] : []),
       ];
   }
@@ -44,7 +49,7 @@ export async function UserNav() {
     <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
       <nav className="flex flex-wrap items-center gap-1" aria-label="Ana menü">
         {links.map((link) => (
-          <NavLink key={link.href} href={link.href} exact={link.href === "/admin"}>
+          <NavLink key={link.href} href={link.href} exact={link.href === "/admin"} except={link.except}>
             {link.label}
           </NavLink>
         ))}

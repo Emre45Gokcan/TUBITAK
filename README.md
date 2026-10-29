@@ -82,7 +82,7 @@ src/
     (app)/                    signed-in area with header
       panel/                  role-based redirect
       admin/                  overview + pending teachers, kullanicilar, siniflar, robotlar
-      ogretmen/               my classes, siniflar/yeni, siniflar/[id], siniflar/[id]/duzenle
+      ogretmen/               my classes, siniflar/yeni, siniflar/[id], siniflar/[id]/duzenle, siniflar/[id]/robot, personalar/
       ogrenci/                join with code, my classes, siniflar/[id], robot (web robot: robot/, siniflar/[id]/robot)
       hesap/                  name, password, sign out
     api/auth/[...all]/        Better Auth handler (email links land here)
@@ -96,6 +96,8 @@ src/
     actions/                  authorized Server Actions
     robot/                    device auth, Claude conversation, OpenAI speech, shared turn pipeline (turn.ts)
     companion/                web robot: session auth, class access, rate limits, storage
+    personas/                 persona prompt (safety layering) and preview resolution
+    audit.ts                  append-only audit events
 scripts/                      local-db.ts, seed.ts
 tests/                        db/ (Vitest + local Postgres), e2e/ (Playwright)
 raspberry-pi/                 Python client for the companion robot (see raspberry-pi/README.md)
@@ -142,8 +144,23 @@ Students talk to the same AI pipeline as the physical robot from the browser, by
 - **Audio:** the browser records raw samples with Web Audio and sends a 16 kHz mono WAV, the same format the robot sends, so every browser behaves the same and the server validates it the same way (≤ 30 s, ≤ 1.25 MB). The recording is transcribed and dropped; only the transcript is stored. Web replies are mp3 (the robot keeps WAV), stored for 10 minutes and served only to the user who asked.
 - **Authorization:** the student and class come from the session and the database, never from the request. Students must be enrolled in a class that is open and not archived; session ids are checked against the student *and* the class. Other ids get 404. Requests from other sites are rejected (Origin / Sec-Fetch-Site check).
 - **Limits:** per student 20 turns / 10 min and 100 / day; per class 400 / day; teacher preview 20 / 10 min and 100 / day (`src/lib/companion-config.ts`). `maxDuration` is 120 s for `/api/companion/talk` and `/api/robot/talk` (STT 30 s + Claude 40 s + TTS 30 s worst case); this needs Vercel Fluid compute, which is on for this project.
-- **Prompt:** a fixed study-companion personality plus *platform rules* (age-appropriate, no homework done for the student, no made-up sources, no grades or labels, no personal data, what to do if a student mentions harm). The rules come after the personality, and the prompt says that no personality or user message can switch them off. Personas (Phase 2) will replace the personality only.
+- **Prompt:** students get a fixed study-companion personality; teacher previews can use a persona (see below). Either way the fixed *platform rules* come last (age-appropriate, no homework done for the student, no made-up sources, no grades or labels, no personal data, no access to other students or settings, no impersonation, what to do if a student mentions harm) and state that they win over personas, teacher instructions and user messages.
 - **Production switch:** on Vercel the web robot is off until `WEB_ROBOT_ENABLED=1` is set; locally it's always available. Don't set it in production before the privacy work below is done.
+
+## Pedagogical personas (teachers)
+
+`/ogretmen/personalar`: teachers build the "teaching personality" of the web robot. **Students don't use personas yet**: they keep the default study robot until assignments pick a persona (Phase 3).
+
+- **Ready-made personas:** six read-only starting points for grades 9-12 (`src/lib/persona-templates.ts`): Sokratik Analist, Adım Adım Mentor, Hata Dedektifi, Bilimsel Araştırmacı, Sınav Stratejisti, Argüman Atölyesi. Each lists a typical use and the behaviour it avoids. Teachers preview them or copy them into their own persona.
+- **Three separate parts** (`src/lib/persona.ts`), as separate sections in the editor and separate objects in the stored config. Any character works with any method:
+  - *character*: name, description, look (panel colour and eye shape of the face), voice, tone, language (Turkish/English), personality;
+  - *teaching strategy*: method (Socratic, step by step, error analysis, scientific inquiry, exam strategy, argumentation), learning goal, hint limit (0-5), answer-reveal policy, how often to ask questions, reply length, extra teacher instructions (≤ 1500 characters);
+  - *scope*: subjects, grade range (9-12), topic.
+- **Lifecycle:** create (blank or from a ready-made persona), edit the draft, preview, publish, duplicate, archive and restore. Only the owner sees or changes a persona; for everyone else (other teachers, admins, students) its id and its versions return 404. Admins and students can't manage personas.
+- **Immutable versions:** publishing freezes the draft as `persona_version` *n*. A database trigger rejects any UPDATE or DELETE on published versions (`drizzle/0005_immutable_history.sql`), so a version that a later assignment points to can't change silently. Editing after publishing changes only the draft; the page shows *Yayımlanmamış değişiklik* until the next publish. A save from an outdated tab is refused (`revision` check).
+- **Audit log:** `audit_event` records persona create/edit (names of changed fields, not their content), publish (version), archive and restore, and the web robot on/off switch of a class. Rows are append-only (same trigger). Teachers see their persona's log on its page.
+- **Safety layering:** the persona becomes a prompt block *before* the platform rules (`src/server/personas/prompt.ts`). Teacher text is cleaned (tag-like markup removed, single-line names, control characters dropped) and fenced in `<ogretmen_talimati>…</ogretmen_talimati>`, so it can't close that block or add a rules section. A persona never chooses the model, the expressions, the output format, the conversation history or who may use it: those are fixed on the server.
+- **Preview:** the class preview (`/ogretmen/siniflar/[id]/robot`) and the sandbox (`/ogretmen/personalar/onizle`, no class) have a persona picker: the default robot, the six ready-made personas, and the teacher's own drafts and published versions. Previews store nothing about students. On the API, `persona` is accepted only for previews; a student request that names one gets 403.
 
 ## Privacy notes (read before using real student data)
 

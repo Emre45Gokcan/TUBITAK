@@ -8,6 +8,7 @@ import { classroom, enrollment } from "@/db/schema";
 import { type ActionState, formValues, validationError } from "@/lib/action-state";
 import { generateJoinCode } from "@/lib/join-code";
 import { classroomSchema, uuidSchema } from "@/lib/validation";
+import { recordAudit } from "@/server/audit";
 import { isUniqueViolation } from "@/server/db-errors";
 import { manageableBy } from "@/server/queries/classrooms";
 import { requireRole } from "@/server/session";
@@ -122,11 +123,22 @@ export async function setAiEnabledAction(
   if (!id) return { error: NOT_FOUND };
   const aiEnabled = formData.get("aiEnabled") === "true";
 
-  const [updated] = await db
-    .update(classroom)
-    .set({ aiEnabled })
-    .where(and(eq(classroom.id, id), eq(classroom.teacherId, teacher.id)))
-    .returning({ id: classroom.id });
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(classroom)
+      .set({ aiEnabled })
+      .where(and(eq(classroom.id, id), eq(classroom.teacherId, teacher.id)))
+      .returning({ id: classroom.id });
+    if (row) {
+      await recordAudit(tx, {
+        actorId: teacher.id,
+        action: aiEnabled ? "classroom.ai_enabled" : "classroom.ai_disabled",
+        targetType: "classroom",
+        targetId: id,
+      });
+    }
+    return row;
+  });
   if (!updated) return { error: NOT_FOUND };
   refresh();
   return {

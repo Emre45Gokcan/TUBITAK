@@ -17,6 +17,7 @@ export const WEB_ROBOT_CONFIG: TurnConfig = {
   model: DEFAULT_ROBOT_MODEL,
   voice: DEFAULT_ROBOT_VOICE,
   enabledEmotions: ROBOT_EMOTIONS,
+  language: "tr",
   personality:
-    "Sen sabırlı ve meraklı bir çalışma arkadaşısın. Matematik, fen bilimleri, edebiyat ve tarih gibi lise derslerinde öğrencinin konuyu anlamasına yardım edersin. Sıcak ama ciddi bir dil kullanırsın.",
+    "Sen sabırlı ve meraklı bir çalışma arkadaşısın. Matematik, fen bilimleri, edebiyat ve tarih gibi lise derslerinde öğrencinin konuyu anlamasına yardım edersin. Sıcak ama ciddi bir dil kullanırsın. Yanıtların kısa olsun: genellikle 1-4 cümle.",
 };

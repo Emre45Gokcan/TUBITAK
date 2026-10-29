@@ -12,7 +12,7 @@ import {
   WifiOffIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -25,6 +25,7 @@ import {
   PREVIEW_HISTORY_LIMIT,
 } from "@/lib/companion-config";
 import { companionReducer, initialCompanionState, micErrorMessage } from "@/lib/companion-state";
+import type { PersonaAvatar } from "@/lib/persona";
 import { EMOTION_LABELS, type RobotEmotion, normalizeEmotion } from "@/lib/robot-config";
 import { cn } from "@/lib/utils";
 import { RobotFace } from "./robot-face";
@@ -87,11 +88,17 @@ function formatSeconds(seconds: number) {
 export function CompanionChat({
   mode,
   classroomId,
+  personaRef,
+  look,
   initialSessionId,
   initialMessages,
 }: {
   mode: "student" | "preview";
-  classroomId: string;
+  /** Required for students; a teacher's persona sandbox has none. */
+  classroomId?: string;
+  /** Preview only: which persona answers (see resolvePreviewPersona). */
+  personaRef?: string;
+  look?: PersonaAvatar;
   initialSessionId: string | null;
   initialMessages: ChatMessage[];
 }) {
@@ -103,6 +110,8 @@ export function CompanionChat({
   const [level, setLevel] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const network = useSyncExternalStore(subscribeNetwork, networkSnapshot, () => "online" as const);
+  // Unique per instance: a hidden, still-mounted chat from another page may share the document.
+  const textId = useId();
 
   const recording = useRef<MicRecording | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
@@ -152,7 +161,8 @@ export function CompanionChat({
     dispatch({ type: "send" });
 
     const form = new FormData();
-    form.set("classroomId", classroomId);
+    if (classroomId) form.set("classroomId", classroomId);
+    if (mode === "preview" && personaRef) form.set("persona", personaRef);
     form.set("speak", speak ? "1" : "0");
     if (mode === "student" && sessionId) form.set("sessionId", sessionId);
     if (mode === "preview") {
@@ -306,7 +316,7 @@ export function CompanionChat({
       <section aria-label="Robot" className="grid content-start gap-4">
         {/* Smaller on phones so the conversation stays close to the controls. */}
         <div className="relative mx-auto w-full max-w-64 overflow-hidden rounded-2xl sm:max-w-80 lg:max-w-none">
-          <RobotFace emotion={state.emotion} phase={state.phase} />
+          <RobotFace emotion={state.emotion} phase={state.phase} look={look} />
         </div>
         <p role="status" aria-live="polite" className="text-center text-sm font-medium" data-testid="companion-status">
           {statusLabel}
@@ -457,9 +467,9 @@ export function CompanionChat({
         </ol>
 
         <form onSubmit={submitText} className="grid gap-2">
-          <Label htmlFor="companion-text">Yazarak konuş</Label>
+          <Label htmlFor={textId}>Yazarak konuş</Label>
           <Textarea
-            id="companion-text"
+            id={textId}
             value={draft}
             maxLength={COMPANION_MAX_TEXT_CHARS}
             onChange={(event) => setDraft(event.target.value)}
@@ -471,10 +481,10 @@ export function CompanionChat({
             }}
             placeholder="Mesajını yaz… (Enter gönderir, Shift+Enter yeni satır)"
             disabled={busy}
-            aria-describedby="companion-text-hint"
+            aria-describedby={`${textId}-hint`}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span id="companion-text-hint" className="text-xs text-muted-foreground">
+            <span id={`${textId}-hint`} className="text-xs text-muted-foreground">
               {draft.length}/{COMPANION_MAX_TEXT_CHARS}
             </span>
             <div className="flex flex-wrap gap-2">

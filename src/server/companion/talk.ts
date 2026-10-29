@@ -6,7 +6,7 @@ import { COMPANION_MAX_RECORDING_SECONDS } from "@/lib/companion-config";
 import { RobotApiError } from "@/server/robot/errors";
 import { aiProviders } from "@/server/robot/providers";
 import type { HistoryMessage, Reply } from "@/server/robot/reply-format";
-import { type TurnInput, type TurnProviders, runTurn } from "@/server/robot/turn";
+import { type TurnConfig, type TurnInput, type TurnProviders, runTurn } from "@/server/robot/turn";
 import type { CompanionAccess } from "./access";
 import { WEB_ROBOT_CONFIG } from "./config";
 import { cleanPreviewHistory } from "./preview-history";
@@ -24,7 +24,7 @@ export type CompanionTalkResult = {
 };
 
 /** The student's own session in this class, or 404. A session id from another student or class never matches. */
-async function ownedSessionId(access: CompanionAccess, sessionId: string): Promise<string> {
+async function ownedSessionId(access: StudentAccess, sessionId: string): Promise<string> {
   const [row] = await db
     .select({ id: learningSession.id })
     .from(learningSession)
@@ -51,14 +51,23 @@ async function loadSessionHistory(sessionId: string): Promise<HistoryMessage[]> 
   return history;
 }
 
+type StudentAccess = Extract<CompanionAccess, { purpose: "student" }>;
+
+/**
+ * One web robot turn. `config` is the default study robot for students (until assignments pick a
+ * persona in Phase 3) or the persona a teacher previews.
+ */
 export async function companionTalk(
   access: CompanionAccess,
   request: { input: TurnInput; sessionId?: string; previewHistory: HistoryMessage[]; speak: boolean },
+  config: TurnConfig = WEB_ROBOT_CONFIG,
   providers: TurnProviders = aiProviders,
 ): Promise<CompanionTalkResult> {
-  const student = access.purpose === "student";
+  const studentAccess = access.purpose === "student" ? access : null;
+  const student = studentAccess !== null;
   // A preview never touches student sessions, even if the browser sends a session id.
-  const existingSessionId = student && request.sessionId ? await ownedSessionId(access, request.sessionId) : null;
+  const existingSessionId =
+    studentAccess && request.sessionId ? await ownedSessionId(studentAccess, request.sessionId) : null;
 
   // Expired speech is no longer downloadable; drop it.
   await db.delete(companionAudio).where(lt(companionAudio.expiresAt, sql`now()`));
@@ -66,7 +75,7 @@ export async function companionTalk(
   const { transcript, reply, speech } = await runTurn(
     {
       input: request.input,
-      config: WEB_ROBOT_CONFIG,
+      config,
       loadHistory: async () => {
         if (!student) return cleanPreviewHistory(request.previewHistory);
         return existingSessionId ? loadSessionHistory(existingSessionId) : [];
@@ -79,7 +88,7 @@ export async function companionTalk(
 
   const now = Date.now();
   let sessionId = existingSessionId;
-  if (student && transcript) {
+  if (studentAccess && transcript) {
     sessionId = await db.transaction(async (tx) => {
       let id = existingSessionId;
       if (id) {
@@ -87,7 +96,7 @@ export async function companionTalk(
       } else {
         const [created] = await tx
           .insert(learningSession)
-          .values({ studentId: access.user.id, classroomId: access.classroom.id, lastMessageAt: new Date(now) })
+          .values({ studentId: access.user.id, classroomId: studentAccess.classroom.id, lastMessageAt: new Date(now) })
           .returning({ id: learningSession.id });
         id = created.id;
       }

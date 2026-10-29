@@ -29,6 +29,20 @@
       "when": 1793284022676,
       "tag": "0003_web_robot",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793287046385,
+      "tag": "0004_personas",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793287046730,
+      "tag": "0005_immutable_history",
+      "breakpoints": true
     }
   ]
 }

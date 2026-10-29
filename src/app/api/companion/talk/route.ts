@@ -2,7 +2,9 @@ import { COMPANION_MAX_UPLOAD_BYTES } from "@/lib/companion-config";
 import { companionTalkSchema } from "@/lib/validation";
 import { requireCompanionRateLimit, resolveCompanionAccess } from "@/server/companion/access";
 import { requireApiUser } from "@/server/companion/api";
+import { WEB_ROBOT_CONFIG } from "@/server/companion/config";
 import { companionTalk } from "@/server/companion/talk";
+import { resolvePreviewPersona } from "@/server/personas/resolve";
 import { RobotApiError, robotErrorResponse, robotJson } from "@/server/robot/api";
 import type { TurnInput } from "@/server/robot/turn";
 
@@ -15,7 +17,8 @@ const FORM_OVERHEAD_BYTES = 128 * 1024;
 /**
  * POST /api/companion/talk — the web robot, for signed-in users (Better Auth session cookie).
  * Body: multipart/form-data with `classroomId`, optional `sessionId`, `speak` ("0" | "1"), and
- * either `text` or `audio` (16 kHz WAV from the browser, ≤ 30 s). Teacher previews may send `history`.
+ * either `text` or `audio` (16 kHz WAV from the browser, ≤ 30 s). Teacher previews may send `history`
+ * and `persona`, and may leave out `classroomId` (persona sandbox).
  * The student and the class come from the session and the database, never from the form.
  */
 export async function POST(request: Request) {
@@ -32,6 +35,7 @@ export async function POST(request: Request) {
     const parsed = companionTalkSchema.safeParse({
       classroomId: form.get("classroomId") ?? undefined,
       sessionId: form.get("sessionId") ?? undefined,
+      persona: form.get("persona") ?? undefined,
       text: form.get("text") ?? undefined,
       speak: form.get("speak") ?? undefined,
       history: form.get("history") ?? undefined,
@@ -39,7 +43,7 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       throw new RobotApiError(400, "INVALID_INPUT", parsed.error.issues[0]?.message ?? "Geçersiz istek.");
     }
-    const { classroomId, sessionId, text, speak, history } = parsed.data;
+    const { classroomId, sessionId, persona, text, speak, history } = parsed.data;
 
     const audio = form.get("audio");
     let input: TurnInput;
@@ -53,12 +57,22 @@ export async function POST(request: Request) {
     }
 
     const access = await resolveCompanionAccess(user, classroomId);
+    // Students don't choose a persona: their class decides (assignments, Phase 3).
+    if (access.purpose === "student" && persona) {
+      throw new RobotApiError(403, "FORBIDDEN", "Öğrenciler persona seçemez.");
+    }
+    const chosen = access.purpose === "preview" ? await resolvePreviewPersona(user, persona) : null;
     await requireCompanionRateLimit(access);
 
-    const result = await companionTalk(access, { input, sessionId, previewHistory: history, speak });
+    const result = await companionTalk(
+      access,
+      { input, sessionId, previewHistory: history, speak },
+      chosen?.turnConfig ?? WEB_ROBOT_CONFIG,
+    );
     return robotJson({
       success: true,
       preview: access.purpose === "preview",
+      persona: chosen?.label ?? null,
       sessionId: result.sessionId,
       transcript: result.transcript,
       text: result.text,

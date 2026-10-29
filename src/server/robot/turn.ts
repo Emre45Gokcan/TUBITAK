@@ -7,10 +7,18 @@ import { RobotApiError } from "./errors";
 import type { HistoryMessage, Reply, ReplyChannel, ReplyInput } from "./reply-format";
 import type { Speech, SpeechFormat } from "./speech";
 
+export type SpeechLanguage = "tr" | "en";
+
 export type TurnProviders = {
-  transcribe(wav: Uint8Array): Promise<string>;
+  transcribe(wav: Uint8Array, language: SpeechLanguage): Promise<string>;
   generateReply(input: ReplyInput): Promise<Reply>;
-  synthesize(text: string, voice: string, emotion: RobotEmotion, format: SpeechFormat): Promise<Speech>;
+  synthesize(
+    text: string,
+    voice: string,
+    emotion: RobotEmotion,
+    format: SpeechFormat,
+    language: SpeechLanguage,
+  ): Promise<Speech>;
 };
 
 export type TurnInput = { kind: "voice"; wav: Uint8Array } | { kind: "text"; text: string };
@@ -21,6 +29,8 @@ export type TurnConfig = {
   personality: string;
   voice: string;
   enabledEmotions: readonly RobotEmotion[];
+  /** Speech-to-text and voice language; Turkish unless a persona says otherwise. */
+  language?: SpeechLanguage;
 };
 
 export type TurnResult = {
@@ -59,11 +69,13 @@ export async function runTurn(
   providers: TurnProviders,
 ): Promise<TurnResult> {
   const { input, config } = options;
+  const language = config.language ?? "tr";
 
   let transcript: string;
   if (input.kind === "voice") {
     const info = checkRecording(input.wav, options.maxRecordingSeconds);
-    transcript = info.durationSeconds < MIN_RECORDING_SECONDS ? "" : await providers.transcribe(input.wav);
+    transcript =
+      info.durationSeconds < MIN_RECORDING_SECONDS ? "" : await providers.transcribe(input.wav, language);
   } else {
     transcript = input.text.trim();
   }
@@ -81,7 +93,7 @@ export async function runTurn(
   }
   const emotion = normalizeEmotion(reply.emotion, config.enabledEmotions);
   const speech = options.speech
-    ? await providers.synthesize(reply.text, config.voice, emotion, options.speech)
+    ? await providers.synthesize(reply.text, config.voice, emotion, options.speech, language)
     : null;
 
   return { transcript, reply: { text: reply.text, emotion }, speech };

@@ -97,5 +97,5 @@ export async function getCompanionPreview(classroomId: string) {
     .from(classroom)
     .where(and(eq(classroom.id, classroomId), manageableBy(viewer)));
   if (!row) notFound();
-  return { classroom: row, featureEnabled: webRobotEnabled() };
+  return { viewer, classroom: row, featureEnabled: webRobotEnabled() };
 }

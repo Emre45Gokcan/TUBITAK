@@ -32,8 +32,21 @@ export async function signIn(page: Page, email: string) {
 }
 
 let pool: Pool | undefined;
-export async function countRows(table: "learning_session" | "learning_message" | "robot_message" | "companion_audio") {
+function e2ePool() {
   pool ??= new Pool({ connectionString: assertThrowawayDatabase(E2E_DATABASE_URL), max: 1 });
-  const { rows } = await pool.query<{ n: string }>(`select count(*)::text as n from "${table}"`);
+  return pool;
+}
+
+export async function countRows(
+  table: "learning_session" | "learning_message" | "robot_message" | "companion_audio" | "persona" | "persona_version",
+) {
+  const { rows } = await e2ePool().query<{ n: string }>(`select count(*)::text as n from "${table}"`);
   return Number(rows[0].n);
+}
+
+/** Id of a persona by name (the synthetic data is reset before each run). */
+export async function personaIdByName(name: string): Promise<string> {
+  const { rows } = await e2ePool().query<{ id: string }>("select id from persona where name = $1", [name]);
+  if (!rows[0]) throw new Error(`no persona named ${name}`);
+  return rows[0].id;
 }

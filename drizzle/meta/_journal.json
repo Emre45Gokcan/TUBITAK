@@ -22,6 +22,13 @@
       "when": 1792325058819,
       "tag": "0002_default_model_sonnet",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793284022676,
+      "tag": "0003_web_robot",
+      "breakpoints": true
     }
   ]
 }

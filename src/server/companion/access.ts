@@ -1,0 +1,73 @@
+import "server-only";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { classroom, enrollment } from "@/db/schema";
+import { COMPANION_LIMITS } from "@/lib/companion-config";
+import { uuidSchema } from "@/lib/validation";
+import { manageableBy } from "@/server/queries/classrooms";
+import { withinRateLimits } from "@/server/rate-limit";
+import { RobotApiError } from "@/server/robot/errors";
+import type { CurrentUser } from "@/server/session";
+
+/**
+ * Who is talking, and in which class. "student": an enrolled student of an open class, whose
+ * turns are stored. "preview": the class's teacher (or an admin) trying it out; nothing is stored.
+ */
+export type CompanionAccess = {
+  purpose: "student" | "preview";
+  user: CurrentUser;
+  classroom: { id: string; name: string };
+};
+
+const NOT_FOUND = () => new RobotApiError(404, "NOT_FOUND", "Sınıf bulunamadı.");
+
+/** Everything comes from the session and the database; the request only names the class. */
+export async function resolveCompanionAccess(user: CurrentUser, classroomId: string): Promise<CompanionAccess> {
+  if (!uuidSchema.safeParse(classroomId).success) throw NOT_FOUND();
+
+  if (user.role === "student") {
+    const [row] = await db
+      .select({
+        id: classroom.id,
+        name: classroom.name,
+        aiEnabled: classroom.aiEnabled,
+        archivedAt: classroom.archivedAt,
+      })
+      .from(enrollment)
+      .innerJoin(classroom, eq(classroom.id, enrollment.classroomId))
+      .where(and(eq(enrollment.studentId, user.id), eq(classroom.id, classroomId)));
+    if (!row) throw NOT_FOUND();
+    if (row.archivedAt) throw new RobotApiError(403, "COMPANION_DISABLED", "Bu sınıf arşivlendi.");
+    if (!row.aiEnabled) {
+      throw new RobotApiError(403, "COMPANION_DISABLED", "Öğretmenin bu sınıf için web robotunu açmadı.");
+    }
+    return { purpose: "student", user, classroom: { id: row.id, name: row.name } };
+  }
+
+  // Teachers preview their own classes (admins any class), whether or not students can use it yet.
+  const [row] = await db
+    .select({ id: classroom.id, name: classroom.name })
+    .from(classroom)
+    .where(and(eq(classroom.id, classroomId), manageableBy(user)));
+  if (!row) throw NOT_FOUND();
+  return { purpose: "preview", user, classroom: row };
+}
+
+/** Each turn may cost an STT, a Claude and a TTS call; counts per user and per class. */
+export async function requireCompanionRateLimit(access: CompanionAccess) {
+  const { user, classroom } = access;
+  const limits =
+    access.purpose === "student"
+      ? [
+          { key: `companion:user:${user.id}`, max: COMPANION_LIMITS.userPer10Min, windowSeconds: 600 },
+          { key: `companion:user-day:${user.id}`, max: COMPANION_LIMITS.userPerDay, windowSeconds: 86_400 },
+          { key: `companion:class-day:${classroom.id}`, max: COMPANION_LIMITS.classroomPerDay, windowSeconds: 86_400 },
+        ]
+      : [
+          { key: `companion:preview:${user.id}`, max: COMPANION_LIMITS.previewPer10Min, windowSeconds: 600 },
+          { key: `companion:preview-day:${user.id}`, max: COMPANION_LIMITS.previewPerDay, windowSeconds: 86_400 },
+        ];
+  if (!(await withinRateLimits(limits))) {
+    throw new RobotApiError(429, "RATE_LIMITED", "Çok fazla mesaj gönderdin. Biraz bekleyip tekrar dene.");
+  }
+}

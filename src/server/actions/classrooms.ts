@@ -112,6 +112,30 @@ export async function setJoinEnabledAction(
   return { success: joinEnabled ? "Sınıf yeni katılımlara açıldı." : "Sınıf yeni katılımlara kapatıldı." };
 }
 
+/** The web robot for this class's students. Only the owning teacher decides; admins can't switch it on for them. */
+export async function setAiEnabledAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const teacher = await requireRole("teacher");
+  const id = classroomId(formData);
+  if (!id) return { error: NOT_FOUND };
+  const aiEnabled = formData.get("aiEnabled") === "true";
+
+  const [updated] = await db
+    .update(classroom)
+    .set({ aiEnabled })
+    .where(and(eq(classroom.id, id), eq(classroom.teacherId, teacher.id)))
+    .returning({ id: classroom.id });
+  if (!updated) return { error: NOT_FOUND };
+  refresh();
+  return {
+    success: aiEnabled
+      ? "Web robotu bu sınıfın öğrencilerine açıldı."
+      : "Web robotu bu sınıf için kapatıldı.",
+  };
+}
+
 export async function setArchivedAction(
   _prev: ActionState,
   formData: FormData,

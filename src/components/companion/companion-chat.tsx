@@ -1,0 +1,505 @@
+"use client";
+
+import {
+  CircleAlertIcon,
+  InfoIcon,
+  Loader2Icon,
+  MicIcon,
+  PlayIcon,
+  RotateCcwIcon,
+  SendIcon,
+  SquareIcon,
+  WifiOffIcon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { type MicRecording, startMicRecording } from "@/lib/browser/mic-recorder";
+import {
+  COMPANION_MAX_RECORDING_SECONDS,
+  COMPANION_MAX_TEXT_CHARS,
+  COMPANION_PHASE_LABELS,
+  PREVIEW_HISTORY_LIMIT,
+} from "@/lib/companion-config";
+import { companionReducer, initialCompanionState, micErrorMessage } from "@/lib/companion-state";
+import { EMOTION_LABELS, type RobotEmotion, normalizeEmotion } from "@/lib/robot-config";
+import { cn } from "@/lib/utils";
+import { RobotFace } from "./robot-face";
+
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  emotion?: RobotEmotion | null;
+  inputMode?: "text" | "voice" | null;
+  /** Object URL of the spoken reply, kept for replay while the page is open. */
+  audio?: string | null;
+};
+
+type TalkResponse =
+  | {
+      success: true;
+      sessionId: string | null;
+      transcript: string;
+      text: string;
+      emotion: string;
+      audioUrl: string | null;
+    }
+  | { success: false; error: { code: string; message: string } };
+
+const OFFLINE = "İnternet bağlantısı yok. Bağlantı geri gelince tekrar deneyebilirsin.";
+
+let nextLocalId = 0;
+const localId = () => `local-${++nextLocalId}`;
+
+// navigator.onLine and the Network Information API (where available), read without hydration mismatches.
+function subscribeNetwork(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  const connection = (navigator as { connection?: EventTarget }).connection;
+  connection?.addEventListener("change", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+    connection?.removeEventListener("change", onChange);
+  };
+}
+function networkSnapshot(): "online" | "offline" | "slow" {
+  if (!navigator.onLine) return "offline";
+  const connection = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return connection?.saveData || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g"
+    ? "slow"
+    : "online";
+}
+
+function formatSeconds(seconds: number) {
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/**
+ * The web robot: microphone (push-to-talk) or text in, reply text + face out, spoken reply on request.
+ * "student" turns are stored in the student's session; "preview" (teacher) keeps everything in the browser.
+ */
+export function CompanionChat({
+  mode,
+  classroomId,
+  initialSessionId,
+  initialMessages,
+}: {
+  mode: "student" | "preview";
+  classroomId: string;
+  initialSessionId: string | null;
+  initialMessages: ChatMessage[];
+}) {
+  const [state, dispatch] = useReducer(companionReducer, initialCompanionState);
+  const [messages, setMessages] = useState(initialMessages);
+  const [sessionId, setSessionId] = useState(initialSessionId);
+  const [speak, setSpeak] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [level, setLevel] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const network = useSyncExternalStore(subscribeNetwork, networkSnapshot, () => "online" as const);
+
+  const recording = useRef<MicRecording | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const objectUrls = useRef<string[]>([]);
+  const active = useRef(true);
+  const busy = state.phase === "listening" || state.phase === "thinking";
+
+  // Pages stay mounted but hidden after navigation (Cache Components): release the
+  // microphone and stop speech whenever this view is hidden or removed.
+  useLayoutEffect(() => {
+    active.current = true;
+    const audio = player.current;
+    return () => {
+      active.current = false;
+      recording.current?.cancel();
+      recording.current = null;
+      audio?.pause();
+      dispatch({ type: "reset" });
+    };
+  }, []);
+
+  useEffect(() => {
+    if (state.phase !== "listening") return;
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed((Date.now() - started) / 1000), 250);
+    return () => clearInterval(timer);
+  }, [state.phase]);
+
+  async function play(url: string) {
+    const audio = player.current;
+    if (!audio || !active.current) return;
+    audio.src = url;
+    try {
+      await audio.play();
+    } catch {
+      // e.g. autoplay blocked (Safari) or the format can't be played.
+      dispatch({ type: "speechEnded" });
+      dispatch({ type: "info", message: "Tarayıcı sesi otomatik çalmadı. Dinlemek için yanıtın altındaki ▶ düğmesine bas." });
+    }
+  }
+
+  async function send(input: { kind: "text"; text: string } | { kind: "voice"; wav: Uint8Array }) {
+    if (!navigator.onLine) {
+      dispatch({ type: "fail", message: OFFLINE });
+      return;
+    }
+    dispatch({ type: "send" });
+
+    const form = new FormData();
+    form.set("classroomId", classroomId);
+    form.set("speak", speak ? "1" : "0");
+    if (mode === "student" && sessionId) form.set("sessionId", sessionId);
+    if (mode === "preview") {
+      const history = messages.slice(-PREVIEW_HISTORY_LIMIT).map(({ role, content }) => ({ role, content }));
+      form.set("history", JSON.stringify(history));
+    }
+    if (input.kind === "text") form.set("text", input.text);
+    else form.set("audio", new Blob([new Uint8Array(input.wav)], { type: "audio/wav" }), "recording.wav");
+
+    let body: TalkResponse | null;
+    try {
+      const res = await fetch("/api/companion/talk", { method: "POST", body: form, signal: AbortSignal.timeout(130_000) });
+      body = (await res.json().catch(() => null)) as TalkResponse | null;
+      if (!res.ok || !body?.success) {
+        dispatch({
+          type: "fail",
+          message: body && !body.success ? body.error.message : `Sunucu hatası (${res.status}). Tekrar dene.`,
+        });
+        return;
+      }
+    } catch (error) {
+      const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+      dispatch({
+        type: "fail",
+        message: !navigator.onLine
+          ? OFFLINE
+          : timedOut
+            ? "Yanıt çok uzun sürdü. Biraz sonra tekrar dene."
+            : "Sunucuya ulaşılamadı. Bağlantını kontrol edip tekrar dene.",
+      });
+      return;
+    }
+
+    const emotion = normalizeEmotion(body.emotion);
+    const reply: ChatMessage = { id: localId(), role: "assistant", content: body.text, emotion };
+    const said: ChatMessage[] = body.transcript
+      ? [{ id: localId(), role: "user", content: body.transcript, inputMode: input.kind }]
+      : [];
+    setMessages((prev) => [...prev, ...said, reply]);
+    if (mode === "student" && body.sessionId) setSessionId(body.sessionId);
+    if (input.kind === "text") setDraft("");
+
+    if (!body.audioUrl || !active.current) {
+      dispatch({ type: "reply", emotion, speaking: false });
+      return;
+    }
+    try {
+      const res = await fetch(body.audioUrl);
+      if (!res.ok) throw new Error(`audio ${res.status}`);
+      const url = URL.createObjectURL(await res.blob());
+      objectUrls.current.push(url);
+      setMessages((prev) => prev.map((m) => (m.id === reply.id ? { ...m, audio: url } : m)));
+      dispatch({ type: "reply", emotion, speaking: true });
+      await play(url);
+    } catch {
+      dispatch({ type: "reply", emotion, speaking: false });
+      dispatch({ type: "info", message: "Sesli yanıt yüklenemedi; yanıtı yazılı olarak görebilirsin." });
+    }
+  }
+
+  async function startListening() {
+    if (state.phase === "speaking") {
+      player.current?.pause();
+      dispatch({ type: "speechEnded" });
+    } else if (state.phase !== "idle") {
+      return;
+    }
+    dispatch({ type: "listen" });
+    setElapsed(0);
+    setLevel(0);
+    try {
+      const rec = await startMicRecording({
+        maxSeconds: COMPANION_MAX_RECORDING_SECONDS,
+        onLevel: setLevel,
+        // At the limit the recording is sent as is (with the settings of that moment).
+        onLimit: () => void finishLatest.current(),
+      });
+      if (!active.current) {
+        rec.cancel();
+        return;
+      }
+      recording.current = rec;
+    } catch (error) {
+      dispatch({ type: "fail", message: micErrorMessage(error) });
+    }
+  }
+
+  async function finishListening() {
+    const rec = recording.current;
+    recording.current = null;
+    setLevel(0);
+    if (!rec) {
+      dispatch({ type: "cancel" });
+      return;
+    }
+    const result = await rec.stop();
+    if (result.silent) {
+      // Like the desktop simulator: a silent recording is never sent.
+      dispatch({ type: "cancel" });
+      dispatch({ type: "info", message: "Seni duyamadım. Mikrofona biraz daha yakın konuşmayı dene." });
+      return;
+    }
+    await send({ kind: "voice", wav: result.wav });
+  }
+
+  const finishLatest = useRef(finishListening);
+  useEffect(() => {
+    finishLatest.current = finishListening;
+  });
+
+  function cancelListening() {
+    recording.current?.cancel();
+    recording.current = null;
+    setLevel(0);
+    dispatch({ type: "cancel" });
+  }
+
+  function submitText(event?: React.FormEvent) {
+    event?.preventDefault();
+    const text = draft.trim();
+    if (!text || busy) return;
+    void send({ kind: "text", text });
+  }
+
+  function replay(message: ChatMessage) {
+    if (!message.audio || busy) return;
+    player.current?.pause();
+    dispatch({ type: "speechEnded" });
+    dispatch({ type: "play", emotion: message.emotion ?? "neutral" });
+    void play(message.audio);
+  }
+
+  function newConversation() {
+    player.current?.pause();
+    for (const url of objectUrls.current) URL.revokeObjectURL(url);
+    objectUrls.current = [];
+    setMessages([]);
+    setSessionId(null);
+    dispatch({ type: "reset" });
+  }
+
+  const statusLabel = COMPANION_PHASE_LABELS[state.phase];
+
+  return (
+    <div
+      className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && state.phase === "listening") cancelListening();
+      }}
+    >
+      <section aria-label="Robot" className="grid content-start gap-4">
+        {/* Smaller on phones so the conversation stays close to the controls. */}
+        <div className="relative mx-auto w-full max-w-64 overflow-hidden rounded-2xl sm:max-w-80 lg:max-w-none">
+          <RobotFace emotion={state.emotion} phase={state.phase} />
+        </div>
+        <p role="status" aria-live="polite" className="text-center text-sm font-medium" data-testid="companion-status">
+          {statusLabel}
+          {state.phase === "listening" &&
+            ` ${formatSeconds(elapsed)} / ${formatSeconds(COMPANION_MAX_RECORDING_SECONDS)}`}
+        </p>
+
+        {state.phase === "listening" && (
+          <div
+            className="h-2 overflow-hidden rounded-full bg-muted"
+            role="meter"
+            aria-label="Mikrofon seviyesi"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(level * 100)}
+          >
+            <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${level * 100}%` }} />
+          </div>
+        )}
+
+        <div className="flex flex-wrap justify-center gap-2">
+          {state.phase === "listening" ? (
+            <>
+              <Button type="button" size="lg" onClick={() => void finishListening()} aria-pressed="true">
+                <SquareIcon aria-hidden />
+                Bitir ve gönder
+              </Button>
+              <Button type="button" size="lg" variant="outline" onClick={cancelListening}>
+                <XIcon aria-hidden />
+                İptal
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              size="lg"
+              onClick={() => void startListening()}
+              disabled={state.phase === "thinking" || network === "offline"}
+              aria-pressed="false"
+            >
+              {state.phase === "thinking" ? <Loader2Icon className="animate-spin" aria-hidden /> : <MicIcon aria-hidden />}
+              Mikrofonla konuş
+            </Button>
+          )}
+        </div>
+        <p className="text-center text-xs text-muted-foreground">
+          En fazla {COMPANION_MAX_RECORDING_SECONDS} saniye. Kaydı bitirince gönderilir; Esc ile iptal edebilirsin.
+        </p>
+
+        <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={speak}
+            onChange={(event) => setSpeak(event.target.checked)}
+            className="mt-0.5 accent-primary"
+          />
+          <span className="grid gap-0.5">
+            <span className="font-medium">Sesli yanıt</span>
+            <span className="text-xs text-muted-foreground">
+              {speak
+                ? "Yanıtlar sesli de okunur."
+                : "Kapalı: yanıtlar yalnızca yazılı gelir (daha hızlı ve daha az veri kullanır)."}
+            </span>
+          </span>
+        </label>
+      </section>
+
+      <section aria-label="Konuşma" className="grid min-w-0 content-start gap-4">
+        {network === "offline" && (
+          <Alert variant="destructive">
+            <WifiOffIcon />
+            <AlertDescription>{OFFLINE}</AlertDescription>
+          </Alert>
+        )}
+        {network === "slow" && speak && (
+          <Alert>
+            <InfoIcon />
+            <AlertDescription>Bağlantın yavaş görünüyor. Sesli yanıtı kapatman önerilir.</AlertDescription>
+          </Alert>
+        )}
+        {state.notice && (
+          <Alert variant={state.notice.tone === "error" ? "destructive" : "default"} data-testid="companion-notice">
+            {state.notice.tone === "error" ? <CircleAlertIcon /> : <InfoIcon />}
+            <AlertDescription className="flex flex-wrap items-start justify-between gap-2">
+              <span>{state.notice.message}</span>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "dismiss" })}
+                className="text-xs underline underline-offset-2"
+              >
+                Kapat
+              </button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <ol
+          role="log"
+          aria-live="polite"
+          aria-label="Konuşma metni"
+          className="grid max-h-[28rem] min-h-40 content-start gap-3 overflow-y-auto rounded-xl border p-3"
+          data-testid="companion-log"
+        >
+          {messages.length === 0 && (
+            <li className="text-sm text-muted-foreground">
+              Bir soru yaz ya da mikrofonla konuş. Örneğin: “Bir fonksiyonun grafiğini nasıl yorumlarım?”
+            </li>
+          )}
+          {messages.map((m) => (
+            <li
+              key={m.id}
+              className={cn(
+                "grid max-w-[85%] gap-1 rounded-xl px-3 py-2 text-sm",
+                m.role === "user" ? "justify-self-end bg-muted" : "justify-self-start ring-1 ring-foreground/10",
+              )}
+              data-role={m.role}
+            >
+              <span className="text-xs text-muted-foreground">
+                {m.role === "user"
+                  ? m.inputMode === "voice"
+                    ? "Sen (sesli)"
+                    : "Sen"
+                  : `Robot${m.emotion ? ` · ${EMOTION_LABELS[m.emotion]}` : ""}`}
+              </span>
+              <span className="whitespace-pre-line break-words">{m.content}</span>
+              {m.audio && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="justify-self-start"
+                  onClick={() => replay(m)}
+                  disabled={busy}
+                >
+                  <PlayIcon aria-hidden />
+                  Tekrar dinle
+                </Button>
+              )}
+            </li>
+          ))}
+          {state.phase === "thinking" && (
+            <li className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2Icon className="size-4 animate-spin" aria-hidden />
+              Robot yanıtı hazırlıyor…
+            </li>
+          )}
+        </ol>
+
+        <form onSubmit={submitText} className="grid gap-2">
+          <Label htmlFor="companion-text">Yazarak konuş</Label>
+          <Textarea
+            id="companion-text"
+            value={draft}
+            maxLength={COMPANION_MAX_TEXT_CHARS}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                submitText();
+              }
+            }}
+            placeholder="Mesajını yaz… (Enter gönderir, Shift+Enter yeni satır)"
+            disabled={busy}
+            aria-describedby="companion-text-hint"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span id="companion-text-hint" className="text-xs text-muted-foreground">
+              {draft.length}/{COMPANION_MAX_TEXT_CHARS}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {mode === "student" && messages.length > 0 && (
+                <Button type="button" variant="ghost" onClick={newConversation} disabled={busy}>
+                  <RotateCcwIcon aria-hidden />
+                  Yeni konuşma
+                </Button>
+              )}
+              <Button type="submit" disabled={busy || !draft.trim() || network === "offline"}>
+                <SendIcon aria-hidden />
+                Gönder
+              </Button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      {/* Spoken replies; leaving the page or the end of playback returns the face to "ready". */}
+      <audio
+        ref={player}
+        className="hidden"
+        onEnded={() => dispatch({ type: "speechEnded" })}
+        onError={() => dispatch({ type: "speechEnded" })}
+      />
+    </div>
+  );
+}

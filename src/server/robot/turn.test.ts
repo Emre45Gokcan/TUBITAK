@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+import { ROBOT_EMOTIONS } from "@/lib/robot-config";
+import { encodeWav, toneWav } from "@/lib/wav";
+import { RobotApiError } from "./errors";
+import { FALLBACK_REPLY, type Reply } from "./reply-format";
+import { DIDNT_HEAR, type TurnConfig, type TurnProviders, runTurn } from "./turn";
+
+const config: TurnConfig = {
+  channel: "web",
+  model: "claude-sonnet-5-5",
+  personality: "Sabırlı bir çalışma arkadaşı.",
+  voice: "nova",
+  enabledEmotions: ROBOT_EMOTIONS,
+};
+
+/** Fake STT/LLM/TTS: records calls, never touches the network. */
+function fakeProviders(reply: Reply = { text: "Harika bir soru!", emotion: "happy" }) {
+  return {
+    transcribe: vi.fn(async () => "Türev nedir?"),
+    generateReply: vi.fn(async () => reply),
+    synthesize: vi.fn(async () => ({ data: new Uint8Array([1, 2, 3]), contentType: "audio/mpeg" })),
+  } satisfies TurnProviders;
+}
+
+const base = { config, loadHistory: async () => [], speech: null, maxRecordingSeconds: 30 };
+
+describe("runTurn", () => {
+  it("voice: transcribes, answers with history, and speaks when asked", async () => {
+    const providers = fakeProviders();
+    const history = [
+      { role: "user" as const, content: "Merhaba" },
+      { role: "assistant" as const, content: "Merhaba!" },
+    ];
+    const result = await runTurn(
+      { ...base, input: { kind: "voice", wav: toneWav(1.5) }, loadHistory: async () => history, speech: "mp3" },
+      providers,
+    );
+    expect(result).toEqual({
+      transcript: "Türev nedir?",
+      reply: { text: "Harika bir soru!", emotion: "happy" },
+      speech: { data: new Uint8Array([1, 2, 3]), contentType: "audio/mpeg" },
+    });
+    expect(providers.generateReply).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: "web", history, userText: "Türev nedir?" }),
+    );
+    expect(providers.synthesize).toHaveBeenCalledWith("Harika bir soru!", "nova", "happy", "mp3");
+  });
+
+  it("text: skips speech-to-text", async () => {
+    const providers = fakeProviders();
+    const result = await runTurn({ ...base, input: { kind: "text", text: "  Limit nedir?  " } }, providers);
+    expect(result.transcript).toBe("Limit nedir?");
+    expect(providers.transcribe).not.toHaveBeenCalled();
+    expect(providers.generateReply).toHaveBeenCalledWith(expect.objectContaining({ userText: "Limit nedir?" }));
+  });
+
+  it("text-only replies make no text-to-speech call", async () => {
+    const providers = fakeProviders();
+    const result = await runTurn({ ...base, input: { kind: "text", text: "Merhaba" } }, providers);
+    expect(result.speech).toBeNull();
+    expect(providers.synthesize).not.toHaveBeenCalled();
+  });
+
+  it("a near-silent recording is answered without STT, Claude or history", async () => {
+    const providers = fakeProviders();
+    const loadHistory = vi.fn(async () => []);
+    const result = await runTurn(
+      { ...base, input: { kind: "voice", wav: encodeWav(new Int16Array(16000 * 0.2), 16000) }, loadHistory },
+      providers,
+    );
+    expect(result).toEqual({ transcript: "", reply: DIDNT_HEAR, speech: null });
+    expect(providers.transcribe).not.toHaveBeenCalled();
+    expect(providers.generateReply).not.toHaveBeenCalled();
+    expect(loadHistory).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-WAV data and recordings over the limit before any paid call", async () => {
+    const providers = fakeProviders();
+    await expect(
+      runTurn({ ...base, input: { kind: "voice", wav: new TextEncoder().encode("not a wav file at all, sorry...........") } }, providers),
+    ).rejects.toMatchObject({ status: 400, code: "INVALID_AUDIO" });
+    await expect(
+      runTurn({ ...base, input: { kind: "voice", wav: toneWav(31, 8000) }, maxRecordingSeconds: 30 }, providers),
+    ).rejects.toBeInstanceOf(RobotApiError);
+    expect(providers.transcribe).not.toHaveBeenCalled();
+  });
+
+  it("shows neutral for an expression that is switched off", async () => {
+    const providers = fakeProviders({ text: "Hey", emotion: "angry" });
+    const result = await runTurn(
+      { ...base, config: { ...config, enabledEmotions: ["neutral", "happy"] }, input: { kind: "text", text: "x" } },
+      providers,
+    );
+    expect(result.reply.emotion).toBe("neutral");
+  });
+
+  it("passes the refusal fallback through unchanged (no retry)", async () => {
+    const providers = fakeProviders(FALLBACK_REPLY);
+    const result = await runTurn({ ...base, input: { kind: "text", text: "x" } }, providers);
+    expect(result.reply).toEqual(FALLBACK_REPLY);
+    expect(providers.generateReply).toHaveBeenCalledTimes(1);
+  });
+});

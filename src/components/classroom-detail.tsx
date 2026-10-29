@@ -1,4 +1,4 @@
-import { PencilIcon } from "lucide-react";
+import { BotIcon, PencilIcon } from "lucide-react";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { CopyButton } from "@/components/copy-button";
@@ -11,9 +11,11 @@ import { formatDate } from "@/lib/format";
 import {
   regenerateJoinCodeAction,
   removeStudentAction,
+  setAiEnabledAction,
   setArchivedAction,
   setJoinEnabledAction,
 } from "@/server/actions/classrooms";
+import { webRobotEnabled } from "@/server/companion/config";
 import type { getManagedClassroom } from "@/server/queries/classrooms";
 
 type Props = Awaited<ReturnType<typeof getManagedClassroom>>;
@@ -115,6 +117,49 @@ export function ClassroomDetail({ viewer, classroom: c, students }: Props) {
                 </ActionButton>
               </>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {webRobotEnabled() && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <BotIcon className="size-4" aria-hidden />
+              Web robotu
+              <Badge variant={c.aiEnabled && !archived ? "outline" : "secondary"}>
+                {c.aiEnabled && !archived ? "Öğrencilere açık" : "Kapalı"}
+              </Badge>
+            </CardTitle>
+            <CardDescription>
+              Açıkken bu sınıfın öğrencileri tarayıcıdan yapay zekâ robotuyla yazarak veya sesli konuşabilir.
+              Öğrenci mesajları ve yanıtlar sınıf için saklanır; ses kayıtları saklanmaz. Varsayılan olarak kapalıdır.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-2">
+            {isOwner && !archived && (
+              <ActionButton
+                action={setAiEnabledAction}
+                fields={{ ...fields, aiEnabled: String(!c.aiEnabled) }}
+                variant={c.aiEnabled ? "outline" : "default"}
+                size="sm"
+                confirm={
+                  c.aiEnabled
+                    ? undefined
+                    : {
+                        title: "Web robotu öğrencilere açılsın mı?",
+                        description:
+                          "Sınıftaki öğrenciler robotla konuşabilir. Her mesaj yapay zekâ servislerine gönderilir ve kullanım ücreti oluşturur; öğrenci başına günlük sınır uygulanır.",
+                        confirmLabel: "Öğrencilere aç",
+                      }
+                }
+              >
+                {c.aiEnabled ? "Öğrencilere kapat" : "Öğrencilere aç"}
+              </ActionButton>
+            )}
+            <Link href={`/ogretmen/siniflar/${c.id}/robot`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Önizle
+            </Link>
           </CardContent>
         </Card>
       )}

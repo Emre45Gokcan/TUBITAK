@@ -61,7 +61,9 @@ With `RESEND_API_KEY` empty, verification and password-reset emails are printed 
 | Command | What it does |
 |---|---|
 | `npm run dev` / `build` / `start` | Next.js |
-| `npm run lint` / `typecheck` / `test` | ESLint / route types + `tsc` / Vitest |
+| `npm run lint` / `typecheck` / `test` | ESLint / route types + `tsc` / Vitest unit tests (no database) |
+| `npm run test:db` | Route handlers, authorization and robot API contract against the local `app_test` database (needs `npm run db:local`) |
+| `npm run test:e2e` | Playwright end-to-end tests: a dev server on port 3100 with fake AI and the local `app_e2e` database (needs `npm run db:local`; first time: `npx playwright install chromium`) |
 | `npm run db:local` | Local Postgres (embedded-postgres) |
 | `npm run db:generate` | Create a migration from schema changes in `src/db/schema/` |
 | `npm run db:migrate` | Apply migrations (uses `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL`) |
@@ -81,18 +83,21 @@ src/
       panel/                  role-based redirect
       admin/                  overview + pending teachers, kullanicilar, siniflar, robotlar
       ogretmen/               my classes, siniflar/yeni, siniflar/[id], siniflar/[id]/duzenle
-      ogrenci/                join with code, my classes, siniflar/[id]
+      ogrenci/                join with code, my classes, siniflar/[id], robot (web robot: robot/, siniflar/[id]/robot)
       hesap/                  name, password, sign out
     api/auth/[...all]/        Better Auth handler (email links land here)
-    api/robot/                robot device API: talk, audio/[id], heartbeat
+    api/robot/                robot device API (device token): talk, audio/[id], heartbeat
+    api/companion/            web robot API (Better Auth session): talk, audio/[id]
   db/schema/                  Drizzle tables (Better Auth tables + classroom, enrollment, robot*)
   lib/                        auth config, validation (Zod), email, join codes, robot constants, WAV helpers
   server/
     session.ts                getCurrentUser / requireUser / requireRole
     queries/                  authorized reads
     actions/                  authorized Server Actions
-    robot/                    device auth, Claude conversation, OpenAI speech, talk pipeline
+    robot/                    device auth, Claude conversation, OpenAI speech, shared turn pipeline (turn.ts)
+    companion/                web robot: session auth, class access, rate limits, storage
 scripts/                      local-db.ts, seed.ts
+tests/                        db/ (Vitest + local Postgres), e2e/ (Playwright)
 raspberry-pi/                 Python client for the companion robot (see raspberry-pi/README.md)
 ```
 
@@ -117,7 +122,7 @@ Pi ──HTTPS──► POST /api/robot/heartbeat    (every 30 s → "Bağlı" i
 - **Dashboard:** `/admin/robotlar` (admins only). Register a robot to get a device ID and a token; the token is shown once and only its hash is stored. Per robot you can set the name, model (Claude Sonnet 5.5 by default; Opus 5.5 or Haiku 5.5), personality, voice, memory and enabled expressions. You can also see status and last seen, rotate the token, deactivate or delete the robot, and view or clear its history.
 - **Refusals are final:** if Claude declines a request (`stop_reason: "refusal"`), the robot gives a polite "can't answer that" reply with a neutral face. The request is never re-run on another model, and failed AI requests are not retried automatically.
 - **Emotion is always valid:** the Claude response is schema-constrained to the robot's enabled emotions. Anything else, including a refusal or a parse failure, falls back to `neutral`. The Pi falls back to `neutral` too.
-- **Limits:** uploads ≤ 4 MB (Vercel's body limit is 4.5 MB) and ≤ 60 s; `maxDuration` 60 s; 30 turns per robot per 10 minutes; per-IP limit on unauthenticated attempts. Reply audio lives in Postgres (`robot_audio`) for 10 minutes, with no filesystem or extra storage service.
+- **Limits:** uploads ≤ 4 MB (Vercel's body limit is 4.5 MB) and ≤ 60 s; `maxDuration` 120 s (needs Vercel Fluid compute); 30 turns per robot per 10 minutes; per-IP limit on unauthenticated attempts. Reply audio lives in Postgres (`robot_audio`) for 10 minutes, with no filesystem or extra storage service.
 - **Development:** `ROBOT_AI_MOCK=1` in `.env.local` replaces STT/LLM/TTS with fakes (no keys, no cost; ignored on Vercel production). Then run the Pi client on your computer with a WAV file: `python main.py --wav test.wav --once --no-audio --display console`. To talk to it with your own voice, run `python main.py --desktop` (face window, Konuş button / Space, computer mic and speakers).
 
 | Env var | Purpose |
@@ -126,6 +131,25 @@ Pi ──HTTPS──► POST /api/robot/heartbeat    (every 30 s → "Bağlı" i
 | `OPENAI_API_KEY` | Speech-to-text and text-to-speech |
 | `OPENAI_STT_MODEL` / `OPENAI_TTS_MODEL` | Optional; default `gpt-4o-mini-transcribe` / `gpt-4o-mini-tts` |
 | `ROBOT_AI_MOCK` | `1` = fake AI for local development |
+
+## Web robot (browser)
+
+Students talk to the same AI pipeline as the physical robot from the browser, by text or push-to-talk microphone. Teachers decide per class.
+
+- **Student:** `/ogrenci/robot` lists their classes; `/ogrenci/siniflar/[id]/robot` is the robot page (face with happy / neutral / angry, states *Hazır → Dinliyorum → Düşünüyorum → Konuşuyorum*, text box, microphone, transcript, replay). Spoken replies are **off by default** (cost, bandwidth) and can be switched on per visit.
+- **Teacher:** the class page has a *Web robotu* card. **Every class starts closed**; only the owning teacher opens or closes it (admins can't). *Önizle* (`/ogretmen/siniflar/[id]/robot`) lets the teacher (or an admin) try it, even while it's closed. **A preview stores nothing about students**: its history stays in the browser, and a spoken preview reply is a short-lived file owned by the teacher (10 minutes).
+- **Pipeline:** `src/server/robot/turn.ts` runs STT → Claude → TTS for both channels. The physical robot (`/api/robot/*`, device token) and the web robot (`/api/companion/*`, Better Auth session) only differ in authentication, storage and prompt. The device token never reaches a browser, and a device token can't open the web API (and vice versa).
+- **Audio:** the browser records raw samples with Web Audio and sends a 16 kHz mono WAV, the same format the robot sends, so every browser behaves the same and the server validates it the same way (≤ 30 s, ≤ 1.25 MB). The recording is transcribed and dropped; only the transcript is stored. Web replies are mp3 (the robot keeps WAV), stored for 10 minutes and served only to the user who asked.
+- **Authorization:** the student and class come from the session and the database, never from the request. Students must be enrolled in a class that is open and not archived; session ids are checked against the student *and* the class. Other ids get 404. Requests from other sites are rejected (Origin / Sec-Fetch-Site check).
+- **Limits:** per student 20 turns / 10 min and 100 / day; per class 400 / day; teacher preview 20 / 10 min and 100 / day (`src/lib/companion-config.ts`). `maxDuration` is 120 s for `/api/companion/talk` and `/api/robot/talk` (STT 30 s + Claude 40 s + TTS 30 s worst case); this needs Vercel Fluid compute, which is on for this project.
+- **Prompt:** a fixed study-companion personality plus *platform rules* (age-appropriate, no homework done for the student, no made-up sources, no grades or labels, no personal data, what to do if a student mentions harm). The rules come after the personality, and the prompt says that no personality or user message can switch them off. Personas (Phase 2) will replace the personality only.
+- **Production switch:** on Vercel the web robot is off until `WEB_ROBOT_ENABLED=1` is set; locally it's always available. Don't set it in production before the privacy work below is done.
+
+## Privacy notes (read before using real student data)
+
+- **Shared memory on the physical robot.** The robot doesn't know who is speaking. With *Konuşma geçmişini sakla* on (the default for new robots), every person who talks to one robot ends up in the same `robot_message` history, and the last 20 messages are sent to Claude in the next person's conversation. One student's words can therefore reach another student's answers, and admins can read the whole history. **Until per-student isolation exists, turn memory off on any robot used by more than one student, and don't run multi-student sessions on a physical robot.** The dashboard shows this warning next to the setting.
+- **Web robot data.** Stored per student and class: the transcript or typed text of each turn and the reply (`learning_session`, `learning_message`). Not stored: the student's voice. Spoken replies can be fetched for 10 minutes; expired ones are deleted by the next web robot request. Deleting a user or class deletes their conversations (`on delete cascade`).
+- **Not done yet:** retention periods and automatic deletion, student/teacher export and deletion requests, consent and notice records, teacher visibility of conversations (Phase 4). The product hasn't been reviewed for KVKK compliance. Use synthetic data only until these exist and the school has approved them.
 
 ## Deploying to Vercel
 

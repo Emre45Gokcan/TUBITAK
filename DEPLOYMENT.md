@@ -178,6 +178,8 @@ Within about 30 seconds the robot shows as **Bağlı** on its dashboard page. Th
 
 - Code change: commit and `git push`. Vercel deploys automatically.
 - Schema change: run `npm run db:generate` locally, commit the new file in `drizzle/`, then run `ENV_FILE=.env.production.local npm run db:migrate` **before or right after** pushing.
+- Web robot (`drizzle/0003_web_robot.sql`): only adds tables (`learning_session`, `learning_message`, `companion_audio`) and `classroom.ai_enabled` (default off), so it is safe to run before the code that uses it. The web robot stays off on Vercel until you set `WEB_ROBOT_ENABLED=1`; leave it unset until retention, deletion and consent are handled (see README, *Privacy notes*). To undo before any use: `drop table companion_audio, learning_message, learning_session; drop type learning_input_mode; alter table classroom drop column ai_enabled;` and remove the `0003` entry from `drizzle.__drizzle_migrations`.
+- `/api/robot/talk` and `/api/companion/talk` allow 120 s (`maxDuration`). This needs Fluid compute (on for this project, checked 2026-10-29). The Pi gives up after `ROBOT_REQUEST_TIMEOUT_SECONDS` (default 75); set it to 125 in `raspberry-pi/.env` to use the whole window.
 - Keep dependencies patched: `npm audit` now and then. (Next.js was upgraded to 16.4.3 before the first commit because 16.4.0 had critical security advisories.)
 
 ## Troubleshooting

@@ -48,6 +48,31 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Web robot face (src/components/companion/robot-face.tsx). */
+@theme {
+  --animate-robot-blink: robot-blink 4.6s ease-in-out infinite;
+  --animate-robot-talk: robot-talk 0.26s ease-in-out infinite alternate;
+  --animate-robot-dot: robot-dot 1.2s ease-in-out infinite;
+  --animate-robot-pulse: robot-pulse 1.6s ease-in-out infinite;
+
+  @keyframes robot-blink {
+    0%, 94%, 100% { transform: scaleY(1); }
+    97% { transform: scaleY(0.12); }
+  }
+  @keyframes robot-talk {
+    from { transform: scaleY(0.25); }
+    to { transform: scaleY(1); }
+  }
+  @keyframes robot-dot {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 1; }
+  }
+  @keyframes robot-pulse {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 0.9; }
+  }
+}
+
 :root {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);

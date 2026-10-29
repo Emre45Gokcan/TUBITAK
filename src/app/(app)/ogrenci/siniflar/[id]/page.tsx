@@ -5,9 +5,11 @@ import { ActionButton } from "@/components/action-button";
 import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate } from "@/lib/format";
 import { leaveClassroomAction } from "@/server/actions/enrollments";
+import { webRobotEnabled } from "@/server/companion/config";
 import { getMyEnrolledClassroom } from "@/server/queries/classrooms";
 
 export const metadata: Metadata = { title: "Sınıf" };
@@ -38,18 +40,25 @@ async function Classroom({ params }: Pick<PageProps<"/ogrenci/siniflar/[id]">, "
         }
         description={`Öğretmen: ${c.teacherName}`}
         actions={
-          <ActionButton
-            action={leaveClassroomAction}
-            fields={{ classroomId: c.id }}
-            variant="destructive"
-            confirm={{
-              title: "Sınıftan ayrılmak istiyor musunuz?",
-              description: "Tekrar katılmak için öğretmeninizden katılım kodunu almanız gerekir.",
-              confirmLabel: "Sınıftan ayrıl",
-            }}
-          >
-            Sınıftan ayrıl
-          </ActionButton>
+          <>
+            {webRobotEnabled() && c.aiEnabled && !c.archivedAt && (
+              <Link href={`/ogrenci/siniflar/${c.id}/robot`} className={buttonVariants()}>
+                Robotla konuş
+              </Link>
+            )}
+            <ActionButton
+              action={leaveClassroomAction}
+              fields={{ classroomId: c.id }}
+              variant="destructive"
+              confirm={{
+                title: "Sınıftan ayrılmak istiyor musunuz?",
+                description: "Tekrar katılmak için öğretmeninizden katılım kodunu almanız gerekir.",
+                confirmLabel: "Sınıftan ayrıl",
+              }}
+            >
+              Sınıftan ayrıl
+            </ActionButton>
+          </>
         }
       />
       <Card>

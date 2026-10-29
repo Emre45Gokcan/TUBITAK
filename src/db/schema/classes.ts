@@ -23,6 +23,8 @@ export const classroom = pgTable(
     description: text("description"),
     joinCode: varchar("join_code", { length: 8 }).notNull().unique(),
     joinEnabled: boolean("join_enabled").default(true).notNull(),
+    /** The web robot for students of this class. Only the owning teacher turns it on; off by default. */
+    aiEnabled: boolean("ai_enabled").default(false).notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })

@@ -8,8 +8,9 @@ import {
 } from "@/server/robot/api";
 import { talk } from "@/server/robot/talk";
 
-// STT + LLM + TTS in one request.
-export const maxDuration = 60;
+// STT (≤ 30 s) + LLM (≤ 40 s) + TTS (≤ 30 s) in one request. Needs Vercel Fluid compute
+// (on for this project; Hobby allows up to 300 s). The Pi waits ROBOT_REQUEST_TIMEOUT_SECONDS.
+export const maxDuration = 120;
 
 /**
  * POST /api/robot/talk

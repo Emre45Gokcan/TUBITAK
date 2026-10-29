@@ -4,6 +4,7 @@ import { NavLink } from "@/components/nav-link";
 import { buttonVariants } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/lib/format";
 import { signOutAction } from "@/server/actions/auth";
+import { webRobotEnabled } from "@/server/companion/config";
 import { type CurrentUser, getCurrentUser } from "@/server/session";
 
 function linksFor(user: CurrentUser) {
@@ -19,7 +20,10 @@ function linksFor(user: CurrentUser) {
     case "teacher":
       return [{ href: "/ogretmen", label: "Sınıflarım" }];
     case "student":
-      return [{ href: "/ogrenci", label: "Sınıflarım" }];
+      return [
+        { href: "/ogrenci", label: "Sınıflarım" },
+        ...(webRobotEnabled() ? [{ href: "/ogrenci/robot", label: "Web robotu" }] : []),
+      ];
   }
 }
 

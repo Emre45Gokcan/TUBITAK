@@ -61,12 +61,20 @@ const TONE: Record<RobotEmotion, string> = {
   angry: "Hafif sitemkar, kısa ve kararlı bir tonla Türkçe konuş; bağırma.",
 };
 
+/** The robot plays WAV; browsers get mp3, about a tenth of the size. */
+export type SpeechFormat = "wav" | "mp3";
+export type Speech = { data: Uint8Array; contentType: string };
+
+const CONTENT_TYPES: Record<SpeechFormat, string> = { wav: "audio/wav", mp3: "audio/mpeg" };
+
 export async function synthesize(
   text: string,
   voice: string,
   emotion: RobotEmotion,
-): Promise<{ data: Uint8Array; contentType: string }> {
+  format: SpeechFormat = "wav",
+): Promise<Speech> {
   if (aiMockEnabled()) {
+    // The mock always returns WAV; browsers play it as well.
     return { data: toneWav(Math.min(4, 0.75 + text.length * 0.03)), contentType: "audio/wav" };
   }
 
@@ -77,17 +85,17 @@ export async function synthesize(
       model: TTS_MODEL,
       voice,
       input: text.slice(0, TTS_MAX_CHARS),
-      response_format: "wav",
+      response_format: format,
       ...(TTS_MODEL.startsWith("gpt-") ? { instructions: TONE[emotion] } : {}),
     }),
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) await openAiError(res, "speech");
   const data = new Uint8Array(await res.arrayBuffer());
-  const seconds = parseWav(data)?.durationSeconds;
+  const seconds = format === "wav" ? parseWav(data)?.durationSeconds : undefined;
   console.info(
-    `[robot-speech] tts model=${TTS_MODEL} voice=${voice} input_chars=${text.length} ` +
+    `[robot-speech] tts model=${TTS_MODEL} voice=${voice} format=${format} input_chars=${text.length} ` +
       `audio_bytes=${data.length} audio_seconds=${seconds?.toFixed(1) ?? "?"}`,
   );
-  return { data, contentType: "audio/wav" };
+  return { data, contentType: CONTENT_TYPES[format] };
 }

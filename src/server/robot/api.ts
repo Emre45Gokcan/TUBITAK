@@ -4,30 +4,11 @@ import { db } from "@/db";
 import { robot } from "@/db/schema";
 import { clientIp, consumeRateLimit } from "@/server/rate-limit";
 import { hashDeviceToken, tokenMatches } from "./credentials";
+import { RobotApiError } from "./errors";
+
+export { RobotApiError, type RobotErrorCode } from "./errors";
 
 export type Robot = Omit<typeof robot.$inferSelect, "tokenHash">;
-
-export type RobotErrorCode =
-  | "UNAUTHORIZED"
-  | "ROBOT_DEACTIVATED"
-  | "RATE_LIMITED"
-  | "PAYLOAD_TOO_LARGE"
-  | "INVALID_AUDIO"
-  | "NOT_FOUND"
-  | "AI_NOT_CONFIGURED"
-  | "AI_UNAVAILABLE"
-  | "INTERNAL";
-
-/** Thrown inside robot route handlers; turned into a JSON error by `robotErrorResponse`. */
-export class RobotApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: RobotErrorCode,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 const NO_STORE = { "Cache-Control": "no-store" };
 

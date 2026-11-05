@@ -36,7 +36,7 @@ async function ClassroomChooser() {
   return (
     <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {classrooms.map((c) => {
-        const open = c.aiEnabled && !c.archivedAt;
+        const open = c.aiEnabled && c.generalChatEnabled && !c.archivedAt;
         const card = (
           <Card className={open ? "h-full transition-colors hover:bg-muted/40" : "h-full opacity-70"}>
             <CardHeader>
@@ -49,7 +49,9 @@ async function ClassroomChooser() {
                 {open ? (
                   <Badge variant="outline">Açık</Badge>
                 ) : (
-                  <Badge variant="secondary">{c.archivedAt ? "Arşivlendi" : "Kapalı"}</Badge>
+                  <Badge variant="secondary">
+                    {c.archivedAt ? "Arşivlendi" : c.aiEnabled ? "Genel sohbet kapalı" : "Kapalı"}
+                  </Badge>
                 )}
               </CardDescription>
             </CardHeader>

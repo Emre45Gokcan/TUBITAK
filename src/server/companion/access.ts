@@ -20,10 +20,15 @@ export type CompanionAccess =
 
 const NOT_FOUND = () => new RobotApiError(404, "NOT_FOUND", "Sınıf bulunamadı.");
 
-/** Everything comes from the session and the database; the request only names the class. */
+/**
+ * Everything comes from the session and the database; the request only names the class.
+ * `chat`: general chat (default robot) also needs the class's general-chat switch; assignment
+ * chat needs only the class web robot switch (the assignment itself is checked separately).
+ */
 export async function resolveCompanionAccess(
   user: CurrentUser,
   classroomId: string | undefined,
+  chat: "general" | "assignment" = "general",
 ): Promise<CompanionAccess> {
   if (!classroomId) {
     if (user.role === "student") throw new RobotApiError(400, "INVALID_INPUT", "Sınıf seçilmedi.");
@@ -37,6 +42,7 @@ export async function resolveCompanionAccess(
         id: classroom.id,
         name: classroom.name,
         aiEnabled: classroom.aiEnabled,
+        generalChatEnabled: classroom.generalChatEnabled,
         archivedAt: classroom.archivedAt,
       })
       .from(enrollment)
@@ -46,6 +52,13 @@ export async function resolveCompanionAccess(
     if (row.archivedAt) throw new RobotApiError(403, "COMPANION_DISABLED", "Bu sınıf arşivlendi.");
     if (!row.aiEnabled) {
       throw new RobotApiError(403, "COMPANION_DISABLED", "Öğretmenin bu sınıf için web robotunu açmadı.");
+    }
+    if (chat === "general" && !row.generalChatEnabled) {
+      throw new RobotApiError(
+        403,
+        "COMPANION_DISABLED",
+        "Bu sınıfta genel sohbet kapalı. Robotla ödevlerin sayfasından çalışabilirsin.",
+      );
     }
     return { purpose: "student", user, classroom: { id: row.id, name: row.name } };
   }

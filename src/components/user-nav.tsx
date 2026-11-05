@@ -18,6 +18,7 @@ function linksFor(user: CurrentUser): NavItem[] {
         { href: "/admin/kullanicilar", label: "Kullanıcılar" },
         { href: "/admin/siniflar", label: "Sınıflar" },
         { href: "/admin/robotlar", label: "Robotlar" },
+        { href: "/admin/gizlilik", label: "Gizlilik" },
       ];
     case "teacher":
       return [
@@ -26,8 +27,9 @@ function linksFor(user: CurrentUser): NavItem[] {
       ];
     case "student":
       return [
-        { href: "/ogrenci", label: "Sınıflarım", except: ["/ogrenci/robot"] },
+        { href: "/ogrenci", label: "Sınıflarım", except: ["/ogrenci/robot", "/ogrenci/verilerim"] },
         ...(webRobotEnabled() ? [{ href: "/ogrenci/robot", label: "Web robotu" }] : []),
+        { href: "/ogrenci/verilerim", label: "Verilerim" },
       ];
   }
 }

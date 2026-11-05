@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { classroom, enrollment, learningMessage, learningSession, user } from "@/db/schema";
 import { uuidSchema } from "@/lib/validation";
 import { webRobotEnabled } from "@/server/companion/config";
+import { transcriptAccessAllowed } from "@/server/privacy/config";
 import { manageableBy } from "@/server/queries/classrooms";
 import { requireRole } from "@/server/session";
 
@@ -19,6 +20,7 @@ export async function listMyCompanionClassrooms() {
       name: classroom.name,
       teacherName: user.name,
       aiEnabled: classroom.aiEnabled,
+      generalChatEnabled: classroom.generalChatEnabled,
       archivedAt: classroom.archivedAt,
     })
     .from(enrollment)
@@ -40,6 +42,8 @@ export async function getStudentCompanion(classroomId: string) {
       name: classroom.name,
       teacherName: user.name,
       aiEnabled: classroom.aiEnabled,
+      generalChatEnabled: classroom.generalChatEnabled,
+      transcriptAccess: classroom.transcriptAccess,
       archivedAt: classroom.archivedAt,
     })
     .from(enrollment)
@@ -47,8 +51,10 @@ export async function getStudentCompanion(classroomId: string) {
     .innerJoin(user, eq(user.id, classroom.teacherId))
     .where(and(eq(enrollment.studentId, student.id), eq(classroom.id, classroomId)));
   if (!row) notFound();
+  // What students are told must match what teachers can actually do (platform gate + class switch).
+  row.transcriptAccess = transcriptAccessAllowed() && row.transcriptAccess;
 
-  const available = webRobotEnabled() && row.aiEnabled && !row.archivedAt;
+  const available = webRobotEnabled() && row.aiEnabled && row.generalChatEnabled && !row.archivedAt;
   if (!available) return { classroom: row, featureEnabled: webRobotEnabled(), available, session: null };
 
   const [latest] = await db

@@ -50,6 +50,13 @@
       "when": 1793868391070,
       "tag": "0006_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793870693042,
+      "tag": "0007_privacy_analytics",
+      "breakpoints": true
     }
   ]
 }

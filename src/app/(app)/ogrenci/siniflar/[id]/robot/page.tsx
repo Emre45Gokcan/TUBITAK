@@ -39,7 +39,9 @@ async function StudentRobot({ params }: Pick<PageProps<"/ogrenci/siniflar/[id]/r
                 ? "Web robotu bu ortamda henüz kullanıma açılmadı."
                 : classroom.archivedAt
                   ? "Bu sınıf arşivlendi."
-                  : "Öğretmenin bu sınıf için web robotunu henüz açmadı."}
+                  : !classroom.aiEnabled
+                    ? "Öğretmenin bu sınıf için web robotunu henüz açmadı."
+                    : "Bu sınıfta genel sohbet kapalı. Robotla ödevlerin sayfasından çalışabilirsin."}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -48,9 +50,12 @@ async function StudentRobot({ params }: Pick<PageProps<"/ogrenci/siniflar/[id]/r
           <Alert>
             <ShieldCheckIcon />
             <AlertDescription>
-              Mesajların ve robotun yanıtları bu sınıf için kaydedilir. Ses kaydın saklanmaz; yalnızca yazıya
-              çevrilir. Adres, telefon veya şifre gibi kişisel bilgilerini paylaşma. Yapay zekâ hata yapabilir;
-              önemli bilgileri öğretmeninle doğrula.
+              Mesajların ve robotun yanıtları bu sınıf için kaydedilir ve belirli bir süre sonra otomatik silinir. Ses
+              kaydın saklanmaz; yalnızca yazıya çevrilir.{" "}
+              {classroom.transcriptAccess
+                ? "Öğretmenin bu sınıftaki konuşmalarını okuyabilir."
+                : "Öğretmenin yalnızca sayısal özetleri görür; konuşma metinlerini göremez."}{" "}
+              Kişisel bilgilerini paylaşma. Yapay zekâ hata yapabilir; önemli bilgileri öğretmeninle doğrula.
             </AlertDescription>
           </Alert>
           <CompanionChat

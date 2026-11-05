@@ -80,9 +80,12 @@ async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[
           <Alert>
             <ShieldCheckIcon />
             <AlertDescription>
-              Bu ödevdeki mesajların ve robotun yanıtları ödevle birlikte kaydedilir. Ses kaydın saklanmaz; yalnızca
-              yazıya çevrilir. Kişisel bilgilerini paylaşma. Yapay zekâ hata yapabilir; önemli bilgileri öğretmeninle
-              doğrula.
+              Bu ödevdeki mesajların ve robotun yanıtları ödevle birlikte kaydedilir ve belirli bir süre sonra otomatik
+              silinir. Ses kaydın saklanmaz; yalnızca yazıya çevrilir.{" "}
+              {a.classroom.transcriptAccess
+                ? "Öğretmenin bu sınıftaki konuşmalarını okuyabilir."
+                : "Öğretmenin yalnızca sayısal özetleri görür; konuşma metinlerini göremez."}{" "}
+              Kişisel bilgilerini paylaşma. Yapay zekâ hata yapabilir; önemli bilgileri öğretmeninle doğrula.
             </AlertDescription>
           </Alert>
           <CompanionChat

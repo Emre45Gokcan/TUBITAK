@@ -148,6 +148,41 @@ export async function setAiEnabledAction(
   };
 }
 
+/** Free chat with the default robot for this class's students (assignment chat is unaffected). */
+export async function setGeneralChatAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const teacher = await requireRole("teacher");
+  const id = classroomId(formData);
+  if (!id) return { error: NOT_FOUND };
+  const generalChatEnabled = formData.get("generalChatEnabled") === "true";
+
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(classroom)
+      .set({ generalChatEnabled })
+      .where(and(eq(classroom.id, id), eq(classroom.teacherId, teacher.id)))
+      .returning({ id: classroom.id });
+    if (row) {
+      await recordAudit(tx, {
+        actorId: teacher.id,
+        action: generalChatEnabled ? "classroom.general_chat_enabled" : "classroom.general_chat_disabled",
+        targetType: "classroom",
+        targetId: id,
+      });
+    }
+    return row;
+  });
+  if (!updated) return { error: NOT_FOUND };
+  refresh();
+  return {
+    success: generalChatEnabled
+      ? "Genel sohbet açıldı."
+      : "Genel sohbet kapatıldı; öğrenciler robotu yalnızca ödevlerde kullanabilir.",
+  };
+}
+
 export async function setArchivedAction(
   _prev: ActionState,
   formData: FormData,

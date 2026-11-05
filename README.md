@@ -186,11 +186,47 @@ Teachers create assignments for their own classes on the class page (*Ödevler* 
 
 The teacher form and the assignment page say the same. **General chat is not covered by an assignment's policy**: a student could ask the default robot about the same task. Its platform rules forbid doing homework for the student, but if a class needs stricter control, a separate on/off switch for general chat is a candidate for a later phase. Due dates are informational: chat stays open after the date.
 
+## Teacher dashboard and privacy (Phase 4)
+
+### Dashboard
+
+`/ogretmen/siniflar/[id]/analiz`, for the class's own teacher only (others get 404; admins and students are redirected). Filters: date range (Istanbul days, default last 30, at most 366; weekly buckets above 62 days), student, chat (general / an assignment), persona version.
+
+- **Definitions:** every number is a count of stored messages in the range, from students who are *currently* enrolled. A "conversation" is a session with at least one message in the range. Shown: conversations, student messages, robot replies, active students (with the enrolled denominator), voice messages (with the student-message denominator), a daily or weekly trend, and per-student, per-assignment and per-persona-version tables. Teacher review counts are shown per persona version as what they are: teachers' own markings.
+- **Not shown, on purpose:** learning outcomes, success or "struggling" labels, hint counts, answer-policy compliance (none of these are measured), AI-generated summaries. The dashboard makes no AI calls.
+- Queries aggregate in SQL over one base (`messages in range ⨝ sessions ⨝ current enrollment`); the student table and the conversation list are paginated (25).
+
+### Transcripts and reviews
+
+- **Off by default, two locks.** The platform gate `TRANSCRIPT_ACCESS_ENABLED` is closed on every Vercel deployment until set, and per class only an **admin** can switch access on, recording the approved policy and lawful basis it rests on. Teachers can't switch it on themselves. **Don't enable it for real students without an approved school privacy policy and lawful basis.**
+- Students are told on their chat pages and on *Verilerim* whether their teacher can read their conversations (effective value: gate *and* class switch).
+- **Every read is audited:** opening a conversation writes `transcript.view` (teacher id, session id, class id) *before* any content is loaded. A refused read loads nothing and writes nothing. Conversation links aren't prefetched.
+- Teachers can mark a robot reply *İncele / Yanlış / Yararlı* with a private note (`response_review`). Students never see reviews; reviews are deleted with the message.
+
+### General chat switch
+
+Each class has a *Genel sohbet* switch under the web robot switch (default on, so earlier behaviour is unchanged). Off: students can still use the robot inside published assignments, but general chat returns 403. The class web robot switch and `WEB_ROBOT_ENABLED` still cover both.
+
+### Retention and automatic cleanup
+
+- Conversations are deleted when their last message is older than the class's retention (admin setting on the class page) or `CONVERSATION_RETENTION_DAYS` (default 30, **a provisional development value, not a legal requirement**). Their messages, spoken replies and teacher reviews go with them (`on delete cascade`). Expired spoken replies and physical-robot history older than `ROBOT_HISTORY_RETENTION_DAYS` (default 30) are deleted too.
+- **Automatic:** the cleanup runs at most once an hour after a web robot request (Next.js `after()`), so it needs no scheduler. Admins can run it at once on `/admin/gizlilik`, and `GET /api/cron/retention` (Bearer `CRON_SECRET`) is ready for a daily schedule. This repository doesn't add a schedule; see DEPLOYMENT.md.
+- Each run writes one `retention.cleanup` audit event with counts only.
+
+### Student data access and deletion requests
+
+- `/ogrenci/verilerim` shows, per class, what is stored, for how long, and whether the teacher can read it. *Konuşmalarımı indir* downloads the student's own conversations as JSON (`/api/ogrenci/verilerim`; audited as a count). Teacher reviews are not part of the export.
+- Students can request deletion (all classes, or one class they have conversations in; one pending request at a time). Admins complete or reject requests on `/admin/gizlilik`. Completing deletes the sessions in scope with everything that depends on them; the request keeps only dates and the number of deleted conversations. A rejection reason is shown to the student and stays on the request, not in the audit log.
+
+### Immutable audit log and deletion
+
+`audit_event` rows can't be updated or deleted (Phase 2 trigger), so they must never hold anything a deletion would have to remove. `recordAudit` refuses details with free text, e-mail addresses or strings over 80 characters (`src/server/audit-details.ts`); events carry only actor and target ids, enum values, field names and counts. Conversation text, names, notes, the transcript-access basis and rejection reasons are never in it. After a deletion or a retention cleanup, the audit rows still say *who did what when* but point at ids that no longer exist, so nothing links them to the deleted content. A test checks the whole audit table after every privacy flow.
+
 ## Privacy notes (read before using real student data)
 
 - **Shared memory on the physical robot.** The robot doesn't know who is speaking. With *Konuşma geçmişini sakla* on (the default for new robots), every person who talks to one robot ends up in the same `robot_message` history, and the last 20 messages are sent to Claude in the next person's conversation. One student's words can therefore reach another student's answers, and admins can read the whole history. **Until per-student isolation exists, turn memory off on any robot used by more than one student, and don't run multi-student sessions on a physical robot.** The dashboard shows this warning next to the setting.
 - **Web robot data.** Stored per student and class: the transcript or typed text of each turn and the reply (`learning_session`, `learning_message`). Not stored: the student's voice. Spoken replies can be fetched for 10 minutes; expired ones are deleted by the next web robot request. Deleting a user or class deletes their conversations (`on delete cascade`).
-- **Not done yet:** retention periods and automatic deletion, student/teacher export and deletion requests, consent and notice records, teacher visibility of conversations (Phase 4). The product hasn't been reviewed for KVKK compliance. Use synthetic data only until these exist and the school has approved them.
+- **Phase 4 added** configurable retention with automatic cleanup, student export and deletion requests, admin-gated and audited transcript access, and student notices about who can read conversations. **Still not done:** consent records (parent/student acknowledgement), account deletion and admin-side export for a whole account, the school's retention period and policy texts, and a KVKK review. Retention defaults are provisional. Use synthetic data only until the school has approved the policy and lawful basis.
 
 ## Deploying to Vercel
 

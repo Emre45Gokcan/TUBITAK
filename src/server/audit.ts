@@ -1,6 +1,7 @@
 import "server-only";
 import type { Db } from "@/db";
 import { auditEvent } from "@/db/schema";
+import { auditDetailsProblem } from "./audit-details";
 
 type Executor = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -12,25 +13,53 @@ export type AuditAction =
   | "persona.restore"
   | "classroom.ai_enabled"
   | "classroom.ai_disabled"
+  | "classroom.general_chat_enabled"
+  | "classroom.general_chat_disabled"
+  | "classroom.transcript_access_enabled"
+  | "classroom.transcript_access_disabled"
+  | "classroom.retention_changed"
   | "assignment.create"
   | "assignment.update"
   | "assignment.publish"
   | "assignment.archive"
-  | "assignment.restore";
+  | "assignment.restore"
+  | "transcript.view"
+  | "response.review"
+  | "student_data.export"
+  | "deletion_request.create"
+  | "deletion_request.complete"
+  | "deletion_request.reject"
+  | "retention.cleanup";
+
+export type AuditTarget =
+  | "persona"
+  | "classroom"
+  | "assignment"
+  | "learning_session"
+  | "learning_message"
+  | "deletion_request"
+  | "student_data"
+  | "system";
+
+/** Actor id for automatic jobs (retention cleanup). */
+export const SYSTEM_ACTOR = "system";
 
 /**
  * Appends one audit event. Pass the transaction that makes the change, so the change and its
- * record are written together. Keep `details` to ids, version numbers and field names.
+ * record are written together. Audit rows are immutable, so `details` may only hold ids, counts,
+ * enum values and field names (checked here): never conversation text, names or e-mail addresses.
  */
 export async function recordAudit(
   executor: Executor,
   event: {
     actorId: string;
     action: AuditAction;
-    targetType: "persona" | "classroom" | "assignment";
+    targetType: AuditTarget;
     targetId: string;
     details?: Record<string, unknown>;
   },
 ) {
+  const problem = auditDetailsProblem(event.details ?? {});
+  if (problem) throw new Error(`Refusing to write audit event ${event.action}: ${problem}`);
   await executor.insert(auditEvent).values({ ...event, details: event.details ?? {} });
 }

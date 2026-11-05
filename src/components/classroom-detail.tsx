@@ -1,7 +1,8 @@
-import { BotIcon, ClipboardListIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { BotIcon, ChartColumnIcon, ClipboardListIcon, PencilIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { AssignmentStatusBadge } from "@/components/assignment-status";
+import { ClassroomPrivacyForm } from "@/components/classroom-privacy-form";
 import { CopyButton } from "@/components/copy-button";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -15,9 +16,11 @@ import {
   removeStudentAction,
   setAiEnabledAction,
   setArchivedAction,
+  setGeneralChatAction,
   setJoinEnabledAction,
 } from "@/server/actions/classrooms";
 import { webRobotEnabled } from "@/server/companion/config";
+import { defaultRetentionDays, transcriptAccessAllowed } from "@/server/privacy/config";
 import type { listManagedAssignments } from "@/server/queries/assignments";
 import type { getManagedClassroom } from "@/server/queries/classrooms";
 
@@ -30,6 +33,8 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
   const isOwner = viewer.role === "teacher" && viewer.id === c.teacherId;
   const archived = Boolean(c.archivedAt);
   const fields = { classroomId: c.id };
+  const retentionDays = c.retentionDays ?? defaultRetentionDays();
+  const transcripts = transcriptAccessAllowed() && c.transcriptAccess;
 
   return (
     <div className="grid gap-6">
@@ -162,12 +167,60 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
                 {c.aiEnabled ? "Öğrencilere kapat" : "Öğrencilere aç"}
               </ActionButton>
             )}
+            {isOwner && !archived && c.aiEnabled && (
+              <ActionButton
+                action={setGeneralChatAction}
+                fields={{ ...fields, generalChatEnabled: String(!c.generalChatEnabled) }}
+                variant="outline"
+                size="sm"
+              >
+                {c.generalChatEnabled ? "Genel sohbeti kapat" : "Genel sohbeti aç"}
+              </ActionButton>
+            )}
             <Link href={`/ogretmen/siniflar/${c.id}/robot`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               Önizle
             </Link>
+            <p className="w-full text-xs text-muted-foreground" data-testid="general-chat-status">
+              Genel sohbet: {c.generalChatEnabled ? "açık" : "kapalı (öğrenciler robotu yalnızca ödevlerde kullanır)"}
+            </p>
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            <ChartColumnIcon className="size-4" aria-hidden />
+            Analiz ve gizlilik
+          </CardTitle>
+          <CardDescription>
+            Konuşmalar son mesajdan {retentionDays} gün sonra otomatik silinir
+            {c.retentionDays === null ? " (platform varsayılanı)" : ""}. Konuşma metinlerine öğretmen erişimi:{" "}
+            {transcripts ? "açık (yönetici açtı; her okuma denetlenir)" : "kapalı"}.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {isOwner && (
+            <div>
+              <Link href={`/ogretmen/siniflar/${c.id}/analiz`} className={buttonVariants({ size: "sm" })}>
+                Sınıf analizini aç
+              </Link>
+            </div>
+          )}
+          {viewer.role === "admin" && (
+            <ClassroomPrivacyForm
+              classroomId={c.id}
+              defaults={{
+                transcriptAccess: c.transcriptAccess,
+                transcriptAccessBasis: c.transcriptAccessBasis,
+                retentionDays: c.retentionDays,
+              }}
+              defaultRetentionDays={defaultRetentionDays()}
+              gateOpen={transcriptAccessAllowed()}
+            />
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

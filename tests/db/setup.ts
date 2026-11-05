@@ -24,6 +24,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 // Route handlers read the client IP and call refresh(); there is no Next.js request here.
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-real-ip": "203.0.113.7" }) }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
+// `connection()` marks a route as per-request; outside Next.js it would throw.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  connection: async () => {},
+}));
 // Sessions are faked per test (see session-mock.ts); the real Better Auth session is covered by E2E.
 vi.mock("@/server/session", () => import("./session-mock"));
 

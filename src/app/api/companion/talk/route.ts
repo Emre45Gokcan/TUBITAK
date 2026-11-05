@@ -6,6 +6,7 @@ import { requireApiUser } from "@/server/companion/api";
 import { WEB_ROBOT_CONFIG } from "@/server/companion/config";
 import { companionTalk } from "@/server/companion/talk";
 import { resolvePreviewPersona } from "@/server/personas/resolve";
+import { scheduleRetentionCleanup } from "@/server/privacy/retention";
 import { RobotApiError, robotErrorResponse, robotJson } from "@/server/robot/api";
 import type { TurnInput } from "@/server/robot/turn";
 
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
       throw new RobotApiError(400, "INVALID_INPUT", "Bir mesaj yazın ya da ses kaydı gönderin.");
     }
 
-    const access = await resolveCompanionAccess(user, classroomId);
+    const access = await resolveCompanionAccess(user, classroomId, assignmentId ? "assignment" : "general");
     // Students never choose a persona: general chat uses the default robot, an assignment its own.
     if (access.purpose === "student" && persona) {
       throw new RobotApiError(403, "FORBIDDEN", "Öğrenciler persona seçemez.");
@@ -70,6 +71,8 @@ export async function POST(request: Request) {
     const assigned = assignmentId ? await resolveAssignmentForTalk(access, assignmentId) : null;
     const chosen = !assigned && access.purpose === "preview" ? await resolvePreviewPersona(user, persona) : null;
     await requireCompanionRateLimit(access);
+    // Retention cleanup rides on normal traffic (at most hourly, after the response).
+    scheduleRetentionCleanup();
 
     const result = await companionTalk(
       access,

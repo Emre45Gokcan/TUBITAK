@@ -37,7 +37,7 @@ export default async function globalSetup() {
     await db.execute(sql.raw(`truncate ${APP_TABLES.map((t) => `"${t}"`).join(", ")} cascade`));
 
     const password = await hashPassword(E2E_PASSWORD);
-    async function account(key: string, name: string, role: "student" | "teacher") {
+    async function account(key: string, name: string, role: "student" | "teacher" | "admin") {
       const id = randomUUID();
       const email = `e2e-${key}@example.com`;
       await db.insert(schema.user).values({ id, name, email, emailVerified: true, role, status: "active" });
@@ -50,6 +50,7 @@ export default async function globalSetup() {
     const studentA = await account("ogrenci-a", "Sentetik Öğrenci A", "student");
     const studentB = await account("ogrenci-b", "Sentetik Öğrenci B", "student");
     const outsider = await account("ogrenci-c", "Sentetik Öğrenci C", "student");
+    const admin = await account("yonetici", "Sentetik Yönetici", "admin");
 
     const [math, physics, otherClass] = await db
       .insert(schema.classroom)
@@ -84,7 +85,7 @@ export default async function globalSetup() {
       .returning({ id: schema.personaVersion.id });
 
     const fixture: Fixture = {
-      users: { teacher, otherTeacher, studentA, studentB, outsider },
+      users: { teacher, otherTeacher, studentA, studentB, outsider, admin },
       classrooms: { math: math.id, physics: physics.id, otherClass: otherClass.id },
       robot: { deviceId, token },
       assignmentPersona: { id: assignmentPersona.id, versionId: assignmentVersion.id, name: config.character.name },

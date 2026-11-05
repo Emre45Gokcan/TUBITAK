@@ -17,6 +17,7 @@ import { type AssignmentPolicy, assignmentStatus, effectiveTeaching } from "@/li
 import { personaConfigSchema } from "@/lib/persona";
 import { uuidSchema } from "@/lib/validation";
 import { webRobotEnabled } from "@/server/companion/config";
+import { transcriptAccessAllowed } from "@/server/privacy/config";
 import { manageableBy } from "@/server/queries/classrooms";
 import { requireRole } from "@/server/session";
 
@@ -178,7 +179,13 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
       policy: assignment.policy,
       revision: assignment.revision,
       personaConfig: personaVersion.config,
-      classroom: { id: classroom.id, name: classroom.name, aiEnabled: classroom.aiEnabled, archivedAt: classroom.archivedAt },
+      classroom: {
+        id: classroom.id,
+        name: classroom.name,
+        aiEnabled: classroom.aiEnabled,
+        transcriptAccess: classroom.transcriptAccess,
+        archivedAt: classroom.archivedAt,
+      },
       teacherName: user.name,
     })
     .from(assignment)
@@ -196,6 +203,8 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
     );
   if (!row) notFound();
 
+  // What students are told must match what teachers can actually do (platform gate + class switch).
+  row.classroom.transcriptAccess = transcriptAccessAllowed() && row.classroom.transcriptAccess;
   const { personaConfig, ...assignmentRow } = row;
   const config = personaConfigSchema.parse(personaConfig);
   const available = webRobotEnabled() && row.classroom.aiEnabled && !row.classroom.archivedAt;

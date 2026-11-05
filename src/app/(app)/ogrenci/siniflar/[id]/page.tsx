@@ -44,7 +44,7 @@ async function Classroom({ params }: Pick<PageProps<"/ogrenci/siniflar/[id]">, "
         description={`Öğretmen: ${c.teacherName}`}
         actions={
           <>
-            {webRobotEnabled() && c.aiEnabled && !c.archivedAt && (
+            {webRobotEnabled() && c.aiEnabled && c.generalChatEnabled && !c.archivedAt && (
               <Link href={`/ogrenci/siniflar/${c.id}/robot`} className={buttonVariants()}>
                 Robotla konuş
               </Link>

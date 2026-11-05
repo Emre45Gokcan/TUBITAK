@@ -11,7 +11,7 @@ export const E2E_PASSWORD = "e2e-sentetik-sifre-2026";
 
 type Person = { id: string; email: string; name: string };
 export type Fixture = {
-  users: Record<"teacher" | "otherTeacher" | "studentA" | "studentB" | "outsider", Person>;
+  users: Record<"teacher" | "otherTeacher" | "studentA" | "studentB" | "outsider" | "admin", Person>;
   classrooms: Record<"math" | "physics" | "otherClass", string>;
   robot: { deviceId: string; token: string };
   /** Teacher's published persona (version 1) seeded for the assignment tests. */
@@ -94,4 +94,10 @@ export async function assignmentIdByTitle(title: string): Promise<string> {
   const { rows } = await e2ePool().query<{ id: string }>("select id from assignment where title = $1", [title]);
   if (!rows[0]) throw new Error(`no assignment titled ${title}`);
   return rows[0].id;
+}
+
+/** Audit events of one action (they hold ids and counts only). */
+export async function auditCount(action: string): Promise<number> {
+  const { rows } = await e2ePool().query<{ n: string }>("select count(*)::text as n from audit_event where action = $1", [action]);
+  return Number(rows[0].n);
 }

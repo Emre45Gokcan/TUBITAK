@@ -42,6 +42,8 @@ export const learningSession = pgTable(
   (table) => [
     index("learning_session_student_classroom_idx").on(table.studentId, table.classroomId, table.lastMessageAt),
     index("learning_session_assignment_idx").on(table.assignmentId, table.studentId, table.lastMessageAt),
+    // Dashboard date ranges and retention cleanup.
+    index("learning_session_classroom_created_idx").on(table.classroomId, table.createdAt),
     check(
       "learning_session_assignment_complete",
       sql`(${table.assignmentId} is null) = (${table.personaVersionId} is null) and (${table.assignmentId} is null) = (${table.assignmentRevision} is null)`,

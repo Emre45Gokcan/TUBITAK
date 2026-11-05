@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { classroom, enrollment, persona, personaVersion, robot, user } from "@/db/schema";
+import { classroom, enrollment, learningMessage, learningSession, persona, personaVersion, robot, user } from "@/db/schema";
 import type { UserRole, UserStatus } from "@/lib/roles";
 import { generateJoinCode } from "@/lib/join-code";
 import { findPersonaTemplate } from "@/lib/persona-templates";
@@ -126,3 +126,40 @@ export async function redirectedTo(run: Promise<unknown>): Promise<string> {
   }
   throw new Error("expected a redirect");
 }
+
+/** A synthetic conversation with exact timestamps (for dashboard and retention tests). */
+export async function seedConversation(options: {
+  student: CurrentUser;
+  classroomId: string;
+  assignment?: { id: string; personaVersionId: string; revision?: number };
+  messages: Array<{ role: "user" | "assistant"; at: Date; inputMode?: "text" | "voice"; content?: string }>;
+}) {
+  const times = options.messages.map((m) => m.at.getTime());
+  const [session] = await db
+    .insert(learningSession)
+    .values({
+      studentId: options.student.id,
+      classroomId: options.classroomId,
+      assignmentId: options.assignment?.id ?? null,
+      personaVersionId: options.assignment?.personaVersionId ?? null,
+      assignmentRevision: options.assignment ? (options.assignment.revision ?? 1) : null,
+      createdAt: new Date(Math.min(...times)),
+      lastMessageAt: new Date(Math.max(...times)),
+    })
+    .returning({ id: learningSession.id });
+  const messages = await db
+    .insert(learningMessage)
+    .values(
+      options.messages.map((m) => ({
+        sessionId: session.id,
+        role: m.role,
+        content: m.content ?? (m.role === "user" ? "Sentetik öğrenci mesajı" : "Sentetik robot yanıtı"),
+        inputMode: m.role === "user" ? (m.inputMode ?? "text") : null,
+        createdAt: m.at,
+      })),
+    )
+    .returning({ id: learningMessage.id, role: learningMessage.role });
+  return { sessionId: session.id, messages };
+}
+
+export const daysAgo = (days: number, from = new Date()) => new Date(from.getTime() - days * 24 * 60 * 60 * 1000);

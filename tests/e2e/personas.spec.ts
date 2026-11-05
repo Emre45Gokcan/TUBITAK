@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { BASE_URL } from "../../playwright.config";
-import { countRows, fixture, personaIdByName, storageState } from "./support";
+import { countRows, fixture, personaCountLike, personaIdByName, storageState, versionCountOf } from "./support";
 
 // One teacher builds a persona step by step, so the tests in this file run in order.
 // Role locators skip hidden elements: earlier pages stay mounted (hidden) after navigation.
@@ -59,10 +59,11 @@ test.describe("öğretmen personaları", () => {
     await expect(log).toContainText("Sürüm 1 yayımlandı");
     await expect(log).toContainText("Taslak düzenlendi: Cevap açıklama politikası");
     await expect(log).toContainText("Sürüm 2 yayımlandı");
-    expect(await countRows("persona_version")).toBe(2);
+    expect(await versionCountOf(NAME)).toBe(2);
   });
 
   test("personayı deneme alanında önizler ve persona değiştirir", async ({ page }) => {
+    const sessionsBefore = await countRows("learning_session");
     const id = await personaIdByName(NAME);
     await page.goto(`/ogretmen/personalar/${id}`);
     await page.getByRole("link", { name: "Taslağı önizle" }).click();
@@ -84,7 +85,7 @@ test.describe("öğretmen personaları", () => {
     await page.getByRole("textbox", { name: "Yazarak konuş" }).fill("Bir iddiayı nasıl desteklerim?");
     await page.getByRole("textbox", { name: "Yazarak konuş" }).press("Enter");
     expect((await (await next).json()).persona).toBe("Argüman Atölyesi");
-    expect(await countRows("learning_session")).toBe(0);
+    expect(await countRows("learning_session")).toBe(sessionsBefore);
   });
 
   test("hazır personaları sırayla önizler; deneme alanı her seferinde doğru personayı seçer", async ({ page }) => {
@@ -120,7 +121,7 @@ test.describe("öğretmen personaları", () => {
     await expect(page.getByRole("link", { name: "Düzenle" })).toHaveCount(0);
     await page.goto(`/ogretmen/personalar/${await personaIdByName(`${NAME} (kopya)`)}/duzenle`);
     await expect(page.getByText("Arşivlenmiş bir persona düzenlenemez")).toBeVisible();
-    expect(await countRows("persona")).toBe(2);
+    expect(await personaCountLike(NAME)).toBe(2);
   });
 });
 

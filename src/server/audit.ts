@@ -11,7 +11,12 @@ export type AuditAction =
   | "persona.archive"
   | "persona.restore"
   | "classroom.ai_enabled"
-  | "classroom.ai_disabled";
+  | "classroom.ai_disabled"
+  | "assignment.create"
+  | "assignment.update"
+  | "assignment.publish"
+  | "assignment.archive"
+  | "assignment.restore";
 
 /**
  * Appends one audit event. Pass the transaction that makes the change, so the change and its
@@ -22,7 +27,7 @@ export async function recordAudit(
   event: {
     actorId: string;
     action: AuditAction;
-    targetType: "persona" | "classroom";
+    targetType: "persona" | "classroom" | "assignment";
     targetId: string;
     details?: Record<string, unknown>;
   },

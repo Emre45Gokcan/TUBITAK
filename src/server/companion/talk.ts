@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { companionAudio, learningMessage, learningSession } from "@/db/schema";
 import { COMPANION_MAX_RECORDING_SECONDS } from "@/lib/companion-config";
@@ -17,26 +17,35 @@ const AUDIO_TTL_MS = 10 * 60 * 1000;
 export type CompanionTalkResult = {
   /** Null for teacher previews and for a turn with nothing to store (e.g. a silent recording). */
   sessionId: string | null;
+  /** The assignment changed since the student's session started, so this turn began a new one. */
+  sessionRestarted: boolean;
   transcript: string;
   text: string;
   emotion: Reply["emotion"];
   audio: { id: string; expiresAt: Date } | null;
 };
 
-/** The student's own session in this class, or 404. A session id from another student or class never matches. */
-async function ownedSessionId(access: StudentAccess, sessionId: string): Promise<string> {
+/** The assignment a student turn runs under (from the database, never from the request). */
+export type SessionAssignment = { id: string; revision: number; personaVersionId: string };
+
+/**
+ * The student's own session in this class *and* chat, or 404. A session id from another student,
+ * another class, general chat (when in an assignment) or another assignment never matches.
+ */
+async function ownedSession(access: StudentAccess, sessionId: string, assignmentId: string | null) {
   const [row] = await db
-    .select({ id: learningSession.id })
+    .select({ id: learningSession.id, assignmentRevision: learningSession.assignmentRevision })
     .from(learningSession)
     .where(
       and(
         eq(learningSession.id, sessionId),
         eq(learningSession.studentId, access.user.id),
         eq(learningSession.classroomId, access.classroom.id),
+        assignmentId ? eq(learningSession.assignmentId, assignmentId) : isNull(learningSession.assignmentId),
       ),
     );
   if (!row) throw new RobotApiError(404, "NOT_FOUND", "Konuşma bulunamadı. Yeni bir konuşma başlatın.");
-  return row.id;
+  return row;
 }
 
 async function loadSessionHistory(sessionId: string): Promise<HistoryMessage[]> {
@@ -54,20 +63,31 @@ async function loadSessionHistory(sessionId: string): Promise<HistoryMessage[]> 
 type StudentAccess = Extract<CompanionAccess, { purpose: "student" }>;
 
 /**
- * One web robot turn. `config` is the default study robot for students (until assignments pick a
- * persona in Phase 3) or the persona a teacher previews.
+ * One web robot turn. `config` is the default study robot (students' general chat), the assignment's
+ * persona version with its policy (`request.assignment`), or the persona a teacher previews.
  */
 export async function companionTalk(
   access: CompanionAccess,
-  request: { input: TurnInput; sessionId?: string; previewHistory: HistoryMessage[]; speak: boolean },
+  request: {
+    input: TurnInput;
+    sessionId?: string;
+    previewHistory: HistoryMessage[];
+    speak: boolean;
+    /** Student assignment chat only; general chat and previews leave it out. */
+    assignment?: SessionAssignment;
+  },
   config: TurnConfig = WEB_ROBOT_CONFIG,
   providers: TurnProviders = aiProviders,
 ): Promise<CompanionTalkResult> {
   const studentAccess = access.purpose === "student" ? access : null;
   const student = studentAccess !== null;
+  const assigned = studentAccess ? (request.assignment ?? null) : null;
   // A preview never touches student sessions, even if the browser sends a session id.
-  const existingSessionId =
-    studentAccess && request.sessionId ? await ownedSessionId(studentAccess, request.sessionId) : null;
+  const owned =
+    studentAccess && request.sessionId ? await ownedSession(studentAccess, request.sessionId, assigned?.id ?? null) : null;
+  // One session = one assignment revision: after the teacher's edit, the next turn starts afresh.
+  const sessionRestarted = Boolean(owned && assigned && owned.assignmentRevision !== assigned.revision);
+  const existingSessionId = owned && !sessionRestarted ? owned.id : null;
 
   // Expired speech is no longer downloadable; drop it.
   await db.delete(companionAudio).where(lt(companionAudio.expiresAt, sql`now()`));
@@ -96,7 +116,14 @@ export async function companionTalk(
       } else {
         const [created] = await tx
           .insert(learningSession)
-          .values({ studentId: access.user.id, classroomId: studentAccess.classroom.id, lastMessageAt: new Date(now) })
+          .values({
+            studentId: access.user.id,
+            classroomId: studentAccess.classroom.id,
+            assignmentId: assigned?.id ?? null,
+            personaVersionId: assigned?.personaVersionId ?? null,
+            assignmentRevision: assigned?.revision ?? null,
+            lastMessageAt: new Date(now),
+          })
           .returning({ id: learningSession.id });
         id = created.id;
       }
@@ -125,5 +152,5 @@ export async function companionTalk(
     audio = { id: row.id, expiresAt };
   }
 
-  return { sessionId, transcript, text: reply.text, emotion: reply.emotion, audio };
+  return { sessionId, sessionRestarted, transcript, text: reply.text, emotion: reply.emotion, audio };
 }

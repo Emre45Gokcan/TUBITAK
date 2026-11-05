@@ -1,0 +1,52 @@
+// Assignments (Phase 3): one class, one pinned persona version, a help policy.
+import { relations } from "drizzle-orm";
+import { index, integer, jsonb, pgTable, smallint, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+// Relative imports: drizzle-kit loads schema files without the "@/" path alias.
+import type { AssignmentPolicy } from "../../lib/assignment";
+import { user } from "./auth";
+import { classroom } from "./classes";
+import { personaVersion } from "./personas";
+
+/**
+ * Status is derived: archived (archivedAt), published (publishedAt), otherwise draft.
+ * `personaVersionId` points at an immutable version: publishing a newer persona version never
+ * changes this row; only the teacher's explicit edit does (and bumps `revision`).
+ */
+export const assignment = pgTable(
+  "assignment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    classroomId: uuid("classroom_id")
+      .notNull()
+      .references(() => classroom.id, { onDelete: "cascade" }),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    title: varchar("title", { length: 160 }).notNull(),
+    instructions: text("instructions").notNull(),
+    subject: varchar("subject", { length: 32 }).notNull(),
+    topic: varchar("topic", { length: 200 }).notNull().default(""),
+    gradeLevel: smallint("grade_level").notNull(),
+    learningObjective: text("learning_objective").notNull(),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    personaVersionId: uuid("persona_version_id")
+      .notNull()
+      .references(() => personaVersion.id, { onDelete: "restrict" }),
+    policy: jsonb("policy").$type<AssignmentPolicy>().notNull(),
+    /** Incremented on every saved change; each learning session records the revision it ran under. */
+    revision: integer("revision").default(1).notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index("assignment_classroom_idx").on(table.classroomId, table.createdAt)],
+);
+
+export const assignmentRelations = relations(assignment, ({ one }) => ({
+  classroom: one(classroom, { fields: [assignment.classroomId], references: [classroom.id] }),
+  personaVersion: one(personaVersion, { fields: [assignment.personaVersionId], references: [personaVersion.id] }),
+}));

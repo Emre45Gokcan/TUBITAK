@@ -1,0 +1,100 @@
+import { LifeBuoyIcon, ShieldCheckIcon } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { CompanionChat } from "@/components/companion/companion-chat";
+import { PageHeader } from "@/components/page-header";
+import { PageSkeleton } from "@/components/page-skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { helpSummary } from "@/lib/assignment";
+import { formatDateTime } from "@/lib/format";
+import { SUBJECT_LABELS, type Subject } from "@/lib/persona";
+import { getStudentAssignment } from "@/server/queries/assignments";
+
+export const metadata: Metadata = { title: "Ödev" };
+
+export default function StudentAssignmentPage({ params }: PageProps<"/ogrenci/siniflar/[id]/odevler/[odevId]">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <StudentAssignment params={params} />
+    </Suspense>
+  );
+}
+
+async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[id]/odevler/[odevId]">, "params">) {
+  const { id, odevId } = await params;
+  const a = await getStudentAssignment(id, odevId);
+
+  return (
+    <div className="grid gap-6">
+      <Link href={`/ogrenci/siniflar/${a.classroom.id}`} className="text-sm text-muted-foreground hover:underline">
+        ← {a.classroom.name}
+      </Link>
+      <PageHeader
+        title={a.title}
+        description={`${SUBJECT_LABELS[a.subject as Subject] ?? a.subject} · ${a.gradeLevel}. sınıf${a.topic ? ` · ${a.topic}` : ""} · Öğretmen: ${a.teacherName}`}
+      />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Ödev</CardTitle>
+          {a.dueAt && (
+            <CardDescription>
+              Teslim: {formatDateTime(a.dueAt)}
+              {a.overdue && " (teslim tarihi geçti)"}
+            </CardDescription>
+          )}
+        </CardHeader>
+        <CardContent className="grid gap-3 text-sm">
+          <p className="whitespace-pre-line">{a.instructions}</p>
+          <p>
+            <span className="text-muted-foreground">Öğrenme hedefi: </span>
+            {a.learningObjective}
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <LifeBuoyIcon className="size-4" aria-hidden />
+            Yardımcın: {a.persona.name}
+          </CardTitle>
+          {a.persona.description && <CardDescription>{a.persona.description}</CardDescription>}
+        </CardHeader>
+        <CardContent className="text-sm" data-testid="help-rules">
+          {helpSummary(a.effective)} Ödevi senin yerine yapmaz; kendi çözümünü kurmana yardım eder.
+        </CardContent>
+      </Card>
+
+      {!a.available ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Robot bu ödev için şu an kapalı</CardTitle>
+            <CardDescription>Öğretmenin sınıfın web robotunu açınca burada robotla çalışabilirsin.</CardDescription>
+          </CardHeader>
+        </Card>
+      ) : (
+        <>
+          <Alert>
+            <ShieldCheckIcon />
+            <AlertDescription>
+              Bu ödevdeki mesajların ve robotun yanıtları ödevle birlikte kaydedilir. Ses kaydın saklanmaz; yalnızca
+              yazıya çevrilir. Kişisel bilgilerini paylaşma. Yapay zekâ hata yapabilir; önemli bilgileri öğretmeninle
+              doğrula.
+            </AlertDescription>
+          </Alert>
+          <CompanionChat
+            mode="student"
+            classroomId={a.classroom.id}
+            assignmentId={a.id}
+            look={a.persona.avatar}
+            initialSessionId={a.session?.id ?? null}
+            initialMessages={a.session?.messages ?? []}
+          />
+        </>
+      )}
+    </div>
+  );
+}

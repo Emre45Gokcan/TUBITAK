@@ -1,0 +1,75 @@
+import "server-only";
+import { and, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { db } from "@/db";
+import { assignment, classroom, personaVersion } from "@/db/schema";
+import { assignmentPolicySchema } from "@/lib/assignment";
+import { type PersonaAvatar, personaConfigSchema } from "@/lib/persona";
+import { uuidSchema } from "@/lib/validation";
+import type { CompanionAccess } from "@/server/companion/access";
+import { manageableBy } from "@/server/queries/classrooms";
+import { RobotApiError } from "@/server/robot/errors";
+import type { TurnConfig } from "@/server/robot/turn";
+import { assignmentTurnConfig } from "./prompt";
+
+export type ResolvedAssignment = {
+  id: string;
+  revision: number;
+  personaVersionId: string;
+  personaLabel: string;
+  avatar: PersonaAvatar;
+  turnConfig: TurnConfig;
+};
+
+const NOT_FOUND = () => new RobotApiError(404, "NOT_FOUND", "Ödev bulunamadı.");
+
+/**
+ * The assignment a web robot turn runs under, resolved only from the database:
+ * - student: a published, non-archived assignment of the class `access` already verified
+ *   (enrolled, class open, web robot on). Drafts, archived assignments and other classes' ids: 404.
+ * - preview: any assignment in a class the teacher manages (admins: any class).
+ * The persona version and help policy always come from the assignment row, never from the request.
+ */
+export async function resolveAssignmentForTalk(access: CompanionAccess, assignmentId: string): Promise<ResolvedAssignment> {
+  if (!uuidSchema.safeParse(assignmentId).success) throw NOT_FOUND();
+
+  const conditions: (SQL | undefined)[] = [eq(assignment.id, assignmentId)];
+  if (access.purpose === "student") {
+    conditions.push(eq(assignment.classroomId, access.classroom.id), isNotNull(assignment.publishedAt), isNull(assignment.archivedAt));
+  } else {
+    conditions.push(manageableBy(access.user));
+    if (access.classroom) conditions.push(eq(assignment.classroomId, access.classroom.id));
+  }
+
+  const [row] = await db
+    .select({
+      id: assignment.id,
+      title: assignment.title,
+      instructions: assignment.instructions,
+      subject: assignment.subject,
+      topic: assignment.topic,
+      gradeLevel: assignment.gradeLevel,
+      learningObjective: assignment.learningObjective,
+      policy: assignment.policy,
+      revision: assignment.revision,
+      personaVersionId: assignment.personaVersionId,
+      config: personaVersion.config,
+    })
+    .from(assignment)
+    .innerJoin(classroom, eq(classroom.id, assignment.classroomId))
+    .innerJoin(personaVersion, eq(personaVersion.id, assignment.personaVersionId))
+    .where(and(...conditions));
+  if (!row) throw NOT_FOUND();
+
+  const config = personaConfigSchema.safeParse(row.config);
+  const policy = assignmentPolicySchema.safeParse(row.policy);
+  if (!config.success || !policy.success) throw new RobotApiError(500, "INTERNAL", "Ödev ayarları okunamadı.");
+
+  return {
+    id: row.id,
+    revision: row.revision,
+    personaVersionId: row.personaVersionId,
+    personaLabel: config.data.character.name,
+    avatar: config.data.character.avatar,
+    turnConfig: assignmentTurnConfig(config.data, { ...row, policy: policy.data }),
+  };
+}

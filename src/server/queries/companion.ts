@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
 import { classroom, enrollment, learningMessage, learningSession, user } from "@/db/schema";
@@ -54,7 +54,14 @@ export async function getStudentCompanion(classroomId: string) {
   const [latest] = await db
     .select({ id: learningSession.id })
     .from(learningSession)
-    .where(and(eq(learningSession.studentId, student.id), eq(learningSession.classroomId, row.id)))
+    // General chat only: assignment conversations live on their assignment's page.
+    .where(
+      and(
+        eq(learningSession.studentId, student.id),
+        eq(learningSession.classroomId, row.id),
+        isNull(learningSession.assignmentId),
+      ),
+    )
     .orderBy(desc(learningSession.lastMessageAt))
     .limit(1);
   const messages = latest

@@ -7,9 +7,11 @@ import { PageSkeleton } from "@/components/page-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import { leaveClassroomAction } from "@/server/actions/enrollments";
 import { webRobotEnabled } from "@/server/companion/config";
+import { listStudentAssignments } from "@/server/queries/assignments";
 import { getMyEnrolledClassroom } from "@/server/queries/classrooms";
 
 export const metadata: Metadata = { title: "Sınıf" };
@@ -25,6 +27,7 @@ export default function StudentClassroomPage({ params }: PageProps<"/ogrenci/sin
 async function Classroom({ params }: Pick<PageProps<"/ogrenci/siniflar/[id]">, "params">) {
   const { id } = await params;
   const c = await getMyEnrolledClassroom(id);
+  const assignments = await listStudentAssignments(c.id);
 
   return (
     <div className="grid gap-6">
@@ -73,6 +76,34 @@ async function Classroom({ params }: Pick<PageProps<"/ogrenci/siniflar/[id]">, "
             <dt>Katılma tarihi</dt>
             <dd className="text-foreground">{formatDate(c.enrolledAt)}</dd>
           </dl>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Ödevler</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {assignments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Bu sınıfta şu an yayımlanmış bir ödev yok.</p>
+          ) : (
+            <ul className="grid gap-2">
+              {assignments.map((a) => (
+                <li key={a.id}>
+                  <Link
+                    href={`/ogrenci/siniflar/${c.id}/odevler/${a.id}`}
+                    className="grid gap-0.5 rounded-lg border p-3 text-sm transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    <span className="font-medium">{a.title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {SUBJECT_LABELS[a.subject as Subject] ?? a.subject}
+                      {a.topic ? ` · ${a.topic}` : ""} · Yardımcı: {a.personaName}
+                      {a.dueAt ? ` · Teslim: ${formatDateTime(a.dueAt)}` : ""}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
     </div>

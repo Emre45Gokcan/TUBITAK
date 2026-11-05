@@ -16,7 +16,7 @@ import {
 import { getMyPersona, listPreviewOptions } from "@/server/queries/personas";
 import { aiProviders } from "@/server/robot/providers";
 import type { CurrentUser } from "@/server/session";
-import { count, createClassroom, createUser, enroll, talkRequest } from "./helpers";
+import { count, createClassroom, createUser, enroll, redirectedTo, talkRequest } from "./helpers";
 import { signInAs } from "./session-mock";
 
 afterEach(() => {
@@ -41,18 +41,6 @@ const idForm = (personaId: string, extra: Record<string, string> = {}) => {
   for (const [key, value] of Object.entries(extra)) data.set(key, value);
   return data;
 };
-
-/** Server Actions end with redirect(); this returns where they redirected to. */
-async function redirectedTo(run: Promise<unknown>): Promise<string> {
-  try {
-    await run;
-  } catch (error) {
-    const digest = (error as { digest?: string }).digest ?? "";
-    if (digest.startsWith("NEXT_REDIRECT")) return digest.split(";")[2];
-    throw error;
-  }
-  throw new Error("expected a redirect");
-}
 
 async function createFromTemplate(teacher: CurrentUser) {
   signInAs(teacher);

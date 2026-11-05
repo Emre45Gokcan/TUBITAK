@@ -82,8 +82,8 @@ src/
     (app)/                    signed-in area with header
       panel/                  role-based redirect
       admin/                  overview + pending teachers, kullanicilar, siniflar, robotlar
-      ogretmen/               my classes, siniflar/yeni, siniflar/[id], siniflar/[id]/duzenle, siniflar/[id]/robot, personalar/
-      ogrenci/                join with code, my classes, siniflar/[id], robot (web robot: robot/, siniflar/[id]/robot)
+      ogretmen/               my classes, siniflar/yeni, siniflar/[id], siniflar/[id]/duzenle, siniflar/[id]/robot, siniflar/[id]/odevler/, personalar/
+      ogrenci/                join with code, my classes, siniflar/[id], siniflar/[id]/odevler/[odevId], robot (web robot: robot/, siniflar/[id]/robot)
       hesap/                  name, password, sign out
     api/auth/[...all]/        Better Auth handler (email links land here)
     api/robot/                robot device API (device token): talk, audio/[id], heartbeat
@@ -97,6 +97,7 @@ src/
     robot/                    device auth, Claude conversation, OpenAI speech, shared turn pipeline (turn.ts)
     companion/                web robot: session auth, class access, rate limits, storage
     personas/                 persona prompt (safety layering) and preview resolution
+    assignments/              assignment prompt (policy overrides) and server-side resolution for chat
     audit.ts                  append-only audit events
 scripts/                      local-db.ts, seed.ts
 tests/                        db/ (Vitest + local Postgres), e2e/ (Playwright)
@@ -161,6 +162,29 @@ Students talk to the same AI pipeline as the physical robot from the browser, by
 - **Audit log:** `audit_event` records persona create/edit (names of changed fields, not their content), publish (version), archive and restore, and the web robot on/off switch of a class. Rows are append-only (same trigger). Teachers see their persona's log on its page.
 - **Safety layering:** the persona becomes a prompt block *before* the platform rules (`src/server/personas/prompt.ts`). Teacher text is cleaned (tag-like markup removed, single-line names, control characters dropped) and fenced in `<ogretmen_talimati>…</ogretmen_talimati>`, so it can't close that block or add a rules section. A persona never chooses the model, the expressions, the output format, the conversation history or who may use it: those are fixed on the server.
 - **Preview:** the class preview (`/ogretmen/siniflar/[id]/robot`) and the sandbox (`/ogretmen/personalar/onizle`, no class) have a persona picker: the default robot, the six ready-made personas, and the teacher's own drafts and published versions. Previews store nothing about students. On the API, `persona` is accepted only for previews; a student request that names one gets 403.
+
+## Assignments (Phase 3)
+
+Teachers create assignments for their own classes on the class page (*Ödevler* → *Yeni ödev*): title, instructions, subject, topic, grade level (9-12), learning objective, optional due date, and **one published persona version**. Each assignment can override the persona's hint limit, answer-reveal policy and reply length.
+
+- **Lifecycle:** draft → published (students see it) → archived (hidden again; conversations kept) → restored. Only the class's own teacher creates, edits, publishes or archives; other teachers, admins and students get 404 or a redirect. Every change is in the audit log, with the old and new persona version when it changes.
+- **Pinned versions:** an assignment stores a `persona_version_id`. Publishing a newer persona version changes nothing; the assignment page says a newer version exists, and the teacher switches by editing the assignment. Each saved edit bumps the assignment's `revision`.
+- **Students:** the class page lists published assignments; `/ogrenci/siniflar/[id]/odevler/[odevId]` shows the task, the help rules in plain words, and the robot with the assigned persona. The class web robot switch and `WEB_ROBOT_ENABLED` apply as for general chat: the assignment stays visible, the chat is closed.
+- **Sessions:** each `learning_session` stores `assignment_id`, `persona_version_id` and `assignment_revision` (all null for general chat; a check constraint keeps them together). After the teacher edits an assignment, the student's next message starts a new session and the page says so, so every session ran under exactly one revision and one persona version.
+- **General chat** (`/ogrenci/siniflar/[id]/robot`) keeps the default study robot. A session id from one chat is rejected in the other (404), and general chat never shows assignment messages.
+- **Teacher preview:** *Öğrenci gibi önizle* runs the assignment's persona and rules without storing anything.
+
+### What the server enforces, and what it only asks the model to do
+
+| Enforced on the server | Instruction to the model only (not guaranteed) |
+|---|---|
+| Who may chat: signed-in active student, enrolled, class open and not archived, class web robot on, `WEB_ROBOT_ENABLED` on Vercel | The **hint limit**: the server does not count hints. A new conversation (*Yeni konuşma*) or rephrasing starts the count again |
+| Which assignment: published, not archived, in that class; drafts, archived and other classes' ids are 404 | The **answer-reveal policy**: the server cannot detect whether a reply gave the answer away |
+| Which persona version and help policy: always read from the assignment row; a `persona` field from a student is 403, `assignmentId` + `persona` is 400 | **Reply length**, question frequency, staying on topic, not doing the homework for the student |
+| Session binding: a session belongs to one student, class, chat (general or one assignment) and revision | Persona tone and teaching method |
+| Model, expressions, output format, `max_tokens`, message size, rate limits, platform-rules-last prompt order | Everything in the platform rules (they are prompt text too, placed last with precedence) |
+
+The teacher form and the assignment page say the same. **General chat is not covered by an assignment's policy**: a student could ask the default robot about the same task. Its platform rules forbid doing homework for the student, but if a class needs stricter control, a separate on/off switch for general chat is a candidate for a later phase. Due dates are informational: chat stays open after the date.
 
 ## Privacy notes (read before using real student data)
 

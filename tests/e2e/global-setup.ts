@@ -8,6 +8,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, Pool } from "pg";
 import * as schema from "../../src/db/schema";
 import { generateJoinCode } from "../../src/lib/join-code";
+import { findPersonaTemplate } from "../../src/lib/persona-templates";
 import { APP_TABLES, E2E_DATABASE_URL, assertThrowawayDatabase } from "../test-database";
 import { E2E_PASSWORD, type Fixture, STATE_DIR, fixturePath } from "./support";
 
@@ -70,10 +71,23 @@ export default async function globalSetup() {
     const deviceId = generateDeviceId();
     await db.insert(schema.robot).values({ name: "E2E Robot", deviceId, tokenHash: hash, tokenHint: hint });
 
+    // A published persona (version 1) for the assignment tests, from a ready-made template.
+    const mentor = findPersonaTemplate("adim-adim-mentor")!.config;
+    const config = { ...mentor, character: { ...mentor.character, name: "E2E Ödev Personası" } };
+    const [assignmentPersona] = await db
+      .insert(schema.persona)
+      .values({ ownerId: teacher.id, name: config.character.name, draft: config, publishedRevision: 1 })
+      .returning({ id: schema.persona.id });
+    const [assignmentVersion] = await db
+      .insert(schema.personaVersion)
+      .values({ personaId: assignmentPersona.id, version: 1, config, createdById: teacher.id })
+      .returning({ id: schema.personaVersion.id });
+
     const fixture: Fixture = {
       users: { teacher, otherTeacher, studentA, studentB, outsider },
       classrooms: { math: math.id, physics: physics.id, otherClass: otherClass.id },
       robot: { deviceId, token },
+      assignmentPersona: { id: assignmentPersona.id, versionId: assignmentVersion.id, name: config.character.name },
     };
     mkdirSync(STATE_DIR, { recursive: true });
     writeFileSync(fixturePath, JSON.stringify(fixture, null, 2), { mode: 0o600 });

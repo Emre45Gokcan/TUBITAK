@@ -6,6 +6,7 @@
 // Any character can be combined with any teaching method.
 import { z } from "zod";
 import { ROBOT_VOICES } from "@/lib/robot-config";
+import { paragraph, singleLine } from "@/lib/text-fields";
 
 export const PERSONA_SCHEMA_VERSION = 1;
 
@@ -106,25 +107,6 @@ export const MAX_HINTS = 5;
 export const MAX_TEACHER_INSTRUCTIONS = 1500;
 /** Personas a teacher may own (archived ones included). */
 export const MAX_PERSONAS_PER_TEACHER = 100;
-
-// Single line, no control characters: names and labels end up inside the system prompt.
-const singleLine = (min: number, max: number, label: string) =>
-  z
-    .string()
-    .transform((value) => value.replace(/\s+/g, " ").trim())
-    .pipe(
-      z
-        .string()
-        .min(min, `${label} en az ${min} karakter olmalı.`)
-        .max(max, `${label} en fazla ${max} karakter olabilir.`),
-    );
-
-const paragraph = (max: number, label: string) =>
-  z
-    .string()
-    // Keep line breaks, drop other control characters.
-    .transform((value) => value.replace(/[^\S\n]+/g, " ").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim())
-    .pipe(z.string().max(max, `${label} en fazla ${max} karakter olabilir.`));
 
 export const personaCharacterSchema = z.object({
   name: singleLine(2, 60, "Persona adı"),

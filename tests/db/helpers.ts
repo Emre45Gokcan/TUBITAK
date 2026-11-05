@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { classroom, enrollment, robot, user } from "@/db/schema";
+import { classroom, enrollment, persona, personaVersion, robot, user } from "@/db/schema";
 import type { UserRole, UserStatus } from "@/lib/roles";
 import { generateJoinCode } from "@/lib/join-code";
+import { findPersonaTemplate } from "@/lib/persona-templates";
 import { toneWav } from "@/lib/wav";
 import { generateDeviceId, generateDeviceToken } from "@/server/robot/credentials";
 import type { CurrentUser } from "@/server/session";
@@ -94,3 +95,34 @@ export function getRequest(path: string, headers: Record<string, string> = {}) {
 }
 
 export const params = <T extends Record<string, string>>(value: T) => ({ params: Promise.resolve(value) });
+
+/** A teacher's persona with `versions` published versions ("<name> v1", "<name> v2", …). */
+export async function createPublishedPersona(owner: CurrentUser, options: { template?: string; versions?: number } = {}) {
+  const template = findPersonaTemplate(options.template ?? "adim-adim-mentor")!;
+  const [row] = await db
+    .insert(persona)
+    .values({ ownerId: owner.id, name: template.config.character.name, draft: template.config, publishedRevision: 1 })
+    .returning({ id: persona.id });
+  const versionIds: string[] = [];
+  for (let version = 1; version <= (options.versions ?? 1); version++) {
+    const config = { ...template.config, character: { ...template.config.character, name: `${template.config.character.name} v${version}` } };
+    const [created] = await db
+      .insert(personaVersion)
+      .values({ personaId: row.id, version, config, createdById: owner.id })
+      .returning({ id: personaVersion.id });
+    versionIds.push(created.id);
+  }
+  return { personaId: row.id, versionIds };
+}
+
+/** Server Actions end with redirect(); this returns where they redirected to. */
+export async function redirectedTo(run: Promise<unknown>): Promise<string> {
+  try {
+    await run;
+  } catch (error) {
+    const digest = (error as { digest?: string }).digest ?? "";
+    if (digest.startsWith("NEXT_REDIRECT")) return digest.split(";")[2];
+    throw error;
+  }
+  throw new Error("expected a redirect");
+}

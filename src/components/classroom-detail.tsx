@@ -1,13 +1,15 @@
-import { BotIcon, PencilIcon } from "lucide-react";
+import { BotIcon, ClipboardListIcon, PencilIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
+import { AssignmentStatusBadge } from "@/components/assignment-status";
 import { CopyButton } from "@/components/copy-button";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import {
   regenerateJoinCodeAction,
   removeStudentAction,
@@ -16,12 +18,15 @@ import {
   setJoinEnabledAction,
 } from "@/server/actions/classrooms";
 import { webRobotEnabled } from "@/server/companion/config";
+import type { listManagedAssignments } from "@/server/queries/assignments";
 import type { getManagedClassroom } from "@/server/queries/classrooms";
 
-type Props = Awaited<ReturnType<typeof getManagedClassroom>>;
+type Props = Awaited<ReturnType<typeof getManagedClassroom>> & {
+  assignments: Awaited<ReturnType<typeof listManagedAssignments>>;
+};
 
 /** Classroom management view shared by the owning teacher and admins. */
-export function ClassroomDetail({ viewer, classroom: c, students }: Props) {
+export function ClassroomDetail({ viewer, classroom: c, students, assignments }: Props) {
   const isOwner = viewer.role === "teacher" && viewer.id === c.teacherId;
   const archived = Boolean(c.archivedAt);
   const fields = { classroomId: c.id };
@@ -163,6 +168,59 @@ export function ClassroomDetail({ viewer, classroom: c, students }: Props) {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            <ClipboardListIcon className="size-4" aria-hidden />
+            Ödevler ({assignments.length})
+          </CardTitle>
+          <CardDescription>
+            Her ödev yayımlanmış bir persona sürümüne bağlıdır. Öğrenciler yalnızca yayımlanan ödevleri görür.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {assignments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Bu sınıfta henüz ödev yok.</p>
+          ) : (
+            <ul className="grid gap-2">
+              {assignments.map((a) => {
+                const label = (
+                  <span className="grid gap-0.5">
+                    <span className="flex flex-wrap items-center gap-2 font-medium">
+                      {a.title}
+                      <AssignmentStatusBadge status={a.status} />
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {SUBJECT_LABELS[a.subject as Subject] ?? a.subject} · {a.gradeLevel}. sınıf · {a.personaName} (sürüm{" "}
+                      {a.personaVersionNumber}){a.dueAt ? ` · Teslim: ${formatDateTime(a.dueAt)}` : ""}
+                    </span>
+                  </span>
+                );
+                return (
+                  <li key={a.id} className="rounded-lg border p-3 text-sm">
+                    {isOwner ? (
+                      <Link href={`/ogretmen/siniflar/${c.id}/odevler/${a.id}`} className="block hover:underline">
+                        {label}
+                      </Link>
+                    ) : (
+                      label
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {isOwner && !archived && (
+            <div>
+              <Link href={`/ogretmen/siniflar/${c.id}/odevler/yeni`} className={buttonVariants({ size: "sm" })}>
+                <PlusIcon aria-hidden />
+                Yeni ödev
+              </Link>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

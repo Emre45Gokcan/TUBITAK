@@ -94,6 +94,8 @@ export const companionTalkSchema = z.object({
   sessionId: optionalUuid,
   /** Teacher preview only: "default", "template:<key>", "persona:<id>" or "version:<id>". */
   persona: z.string().max(80).optional(),
+  /** Assignment chat; its persona version and policy are looked up on the server. */
+  assignmentId: optionalUuid,
   text: z
     .string()
     .trim()

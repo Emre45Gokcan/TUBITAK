@@ -43,6 +43,13 @@
       "when": 1793287046730,
       "tag": "0005_immutable_history",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793868391070,
+      "tag": "0006_assignments",
+      "breakpoints": true
     }
   ]
 }

@@ -44,6 +44,7 @@ type TalkResponse =
   | {
       success: true;
       sessionId: string | null;
+      sessionRestarted?: boolean;
       transcript: string;
       text: string;
       emotion: string;
@@ -88,6 +89,7 @@ function formatSeconds(seconds: number) {
 export function CompanionChat({
   mode,
   classroomId,
+  assignmentId,
   personaRef,
   look,
   initialSessionId,
@@ -96,6 +98,8 @@ export function CompanionChat({
   mode: "student" | "preview";
   /** Required for students; a teacher's persona sandbox has none. */
   classroomId?: string;
+  /** Assignment chat: the server uses the assignment's persona version and help rules. */
+  assignmentId?: string;
   /** Preview only: which persona answers (see resolvePreviewPersona). */
   personaRef?: string;
   look?: PersonaAvatar;
@@ -162,7 +166,8 @@ export function CompanionChat({
 
     const form = new FormData();
     if (classroomId) form.set("classroomId", classroomId);
-    if (mode === "preview" && personaRef) form.set("persona", personaRef);
+    if (assignmentId) form.set("assignmentId", assignmentId);
+    else if (mode === "preview" && personaRef) form.set("persona", personaRef);
     form.set("speak", speak ? "1" : "0");
     if (mode === "student" && sessionId) form.set("sessionId", sessionId);
     if (mode === "preview") {
@@ -201,12 +206,20 @@ export function CompanionChat({
     const said: ChatMessage[] = body.transcript
       ? [{ id: localId(), role: "user", content: body.transcript, inputMode: input.kind }]
       : [];
-    setMessages((prev) => [...prev, ...said, reply]);
+    // The teacher changed the assignment: the server started a new session under the new settings.
+    const restarted = Boolean(body.sessionRestarted);
+    setMessages((prev) => [...(restarted ? [] : prev), ...said, reply]);
     if (mode === "student" && body.sessionId) setSessionId(body.sessionId);
     if (input.kind === "text") setDraft("");
+    const noteRestart = () => {
+      if (restarted) {
+        dispatch({ type: "info", message: "Öğretmenin bu ödevi güncelledi; yeni ayarlarla yeni bir konuşma başladı." });
+      }
+    };
 
     if (!body.audioUrl || !active.current) {
       dispatch({ type: "reply", emotion, speaking: false });
+      noteRestart();
       return;
     }
     try {
@@ -216,6 +229,7 @@ export function CompanionChat({
       objectUrls.current.push(url);
       setMessages((prev) => prev.map((m) => (m.id === reply.id ? { ...m, audio: url } : m)));
       dispatch({ type: "reply", emotion, speaking: true });
+      noteRestart();
       await play(url);
     } catch {
       dispatch({ type: "reply", emotion, speaking: false });

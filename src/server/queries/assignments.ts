@@ -11,12 +11,14 @@ import {
   learningSession,
   persona,
   personaVersion,
+  studentImage,
   user,
 } from "@/db/schema";
 import { type AssignmentPolicy, assignmentStatus, effectiveTeaching } from "@/lib/assignment";
 import { personaConfigSchema } from "@/lib/persona";
 import { uuidSchema } from "@/lib/validation";
 import { webRobotEnabled } from "@/server/companion/config";
+import { studentImagesEnabled } from "@/server/images/config";
 import { transcriptAccessAllowed } from "@/server/privacy/config";
 import { manageableBy } from "@/server/queries/classrooms";
 import { requireRole } from "@/server/session";
@@ -178,6 +180,7 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
       overdue: sql<boolean>`coalesce(${assignment.dueAt} < now(), false)`,
       policy: assignment.policy,
       revision: assignment.revision,
+      imagesEnabled: assignment.imagesEnabled,
       personaConfig: personaVersion.config,
       classroom: {
         id: classroom.id,
@@ -213,6 +216,7 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
     persona: { name: config.character.name, description: config.character.description, avatar: config.character.avatar },
     effective: effectiveTeaching(config.teaching, row.policy as AssignmentPolicy),
     available,
+    imagesAllowed: available && row.imagesEnabled && studentImagesEnabled(),
   };
   if (!available) return { ...base, session: null };
 
@@ -238,12 +242,16 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
             content: learningMessage.content,
             emotion: learningMessage.emotion,
             inputMode: learningMessage.inputMode,
+            imageId: studentImage.id,
           })
           .from(learningMessage)
+          .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
           .where(eq(learningMessage.sessionId, latest.id))
           .orderBy(desc(learningMessage.createdAt))
           .limit(SHOWN_MESSAGES)
-      ).reverse()
+      )
+        .reverse()
+        .map(({ imageId, ...m }) => ({ ...m, image: imageId ? { src: `/api/companion/images/${imageId}` } : null }))
     : [];
   return { ...base, session: latest ? { id: latest.id, messages } : null };
 }

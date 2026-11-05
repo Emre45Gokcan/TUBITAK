@@ -115,6 +115,15 @@ describe("changedAssignmentFields and defaults", () => {
     expect(changedAssignmentFields(before, before)).toEqual([]);
   });
 
+  it("photos are off unless the checkbox is ticked, and a change is detected", () => {
+    expect(before.imagesEnabled).toBe(false);
+    expect(assignmentFormSchema.parse({ ...valid, imagesEnabled: "" }).imagesEnabled).toBe(false);
+    const after = assignmentFormSchema.parse({ ...valid, imagesEnabled: "on" });
+    expect(after.imagesEnabled).toBe(true);
+    expect(changedAssignmentFields(before, after)).toEqual(["imagesEnabled"]);
+    expect(assignmentFormDefaults(after).imagesEnabled).toBe("on");
+  });
+
   it("editor defaults parse back to the same assignment", () => {
     expect(assignmentFormSchema.parse(assignmentFormDefaults(before))).toEqual(before);
     expect(assignmentFormDefaults(null, VERSION)).toMatchObject({ personaVersionId: VERSION, gradeLevel: "9", hintLimit: "" });

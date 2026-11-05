@@ -28,4 +28,19 @@ describe("cleanPreviewHistory", () => {
     expect(result).toHaveLength(20);
     expect(result.at(-1)).toEqual(a("r29"));
   });
+
+  it("keeps the marker of a photo message, never photo bytes", () => {
+    const history = [
+      { role: "user" as const, content: "", hadImage: true },
+      { role: "assistant" as const, content: "Fotoğrafı gördüm." },
+      { role: "user" as const, content: "Soru", image: { data: new Uint8Array([1]), mediaType: "image/jpeg" as const } },
+      { role: "assistant" as const, content: "Tamam." },
+    ];
+    expect(cleanPreviewHistory(history)).toEqual([
+      { role: "user", content: "", hadImage: true },
+      { role: "assistant", content: "Fotoğrafı gördüm." },
+      { role: "user", content: "Soru" },
+      { role: "assistant", content: "Tamam." },
+    ]);
+  });
 });

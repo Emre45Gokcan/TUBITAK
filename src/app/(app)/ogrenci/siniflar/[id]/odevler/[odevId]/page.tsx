@@ -80,8 +80,9 @@ async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[
           <Alert>
             <ShieldCheckIcon />
             <AlertDescription>
-              Bu ödevdeki mesajların ve robotun yanıtları ödevle birlikte kaydedilir ve belirli bir süre sonra otomatik
-              silinir. Ses kaydın saklanmaz; yalnızca yazıya çevrilir.{" "}
+              Bu ödevdeki mesajların{a.imagesAllowed ? ", gönderdiğin fotoğraflar" : ""} ve robotun yanıtları ödevle
+              birlikte kaydedilir ve belirli bir süre sonra otomatik silinir. Ses kaydın saklanmaz; yalnızca yazıya
+              çevrilir.{" "}
               {a.classroom.transcriptAccess
                 ? "Öğretmenin bu sınıftaki konuşmalarını okuyabilir."
                 : "Öğretmenin yalnızca sayısal özetleri görür; konuşma metinlerini göremez."}{" "}
@@ -95,6 +96,7 @@ async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[
             look={a.persona.avatar}
             initialSessionId={a.session?.id ?? null}
             initialMessages={a.session?.messages ?? []}
+            imagesAllowed={a.imagesAllowed}
           />
         </>
       )}

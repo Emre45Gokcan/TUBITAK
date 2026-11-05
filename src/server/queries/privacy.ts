@@ -12,6 +12,7 @@ import {
   learningSession,
   personaVersion,
   responseReview,
+  studentImage,
   user,
 } from "@/db/schema";
 import type { PersonaConfig } from "@/lib/persona";
@@ -21,6 +22,7 @@ import { defaultRetentionDays, robotHistoryRetentionDays, transcriptAccessAllowe
 import { requireRole } from "@/server/session";
 
 export const REQUESTS_PAGE_SIZE = 25;
+const MY_IMAGES_SHOWN = 50;
 const MAX_TRANSCRIPT_MESSAGES = 1000;
 
 /**
@@ -72,8 +74,10 @@ export async function getTranscript(classroomId: string, sessionId: string) {
       emotion: learningMessage.emotion,
       inputMode: learningMessage.inputMode,
       createdAt: learningMessage.createdAt,
+      imageId: studentImage.id,
     })
     .from(learningMessage)
+    .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
     .where(eq(learningMessage.sessionId, session.id))
     .orderBy(asc(learningMessage.createdAt))
     .limit(MAX_TRANSCRIPT_MESSAGES);
@@ -101,10 +105,10 @@ export async function getTranscript(classroomId: string, sessionId: string) {
   };
 }
 
-/** What the signed-in student has stored: per class, plus their deletion requests. */
+/** What the signed-in student has stored: per class, their recent photos, and their deletion requests. */
 export async function getMyDataOverview() {
   const student = await requireRole("student");
-  const [perClass, requests] = await Promise.all([
+  const [perClass, images, requests] = await Promise.all([
     db
       .select({
         classroomId: classroom.id,
@@ -113,14 +117,33 @@ export async function getMyDataOverview() {
         transcriptAccess: classroom.transcriptAccess,
         conversations: sql<number>`count(distinct ${learningSession.id})`.mapWith(Number),
         messages: count(learningMessage.id),
+        images: count(studentImage.id),
         lastActivity: sql<Date | null>`max(${learningSession.lastMessageAt})`.mapWith((v) => (v ? new Date(v) : null)),
       })
       .from(learningSession)
       .innerJoin(classroom, eq(classroom.id, learningSession.classroomId))
       .leftJoin(learningMessage, eq(learningMessage.sessionId, learningSession.id))
+      .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
       .where(eq(learningSession.studentId, student.id))
       .groupBy(classroom.id)
       .orderBy(asc(classroom.name)),
+    // Own photos in any class, including classes the student has left (download links only).
+    db
+      .select({
+        id: studentImage.id,
+        createdAt: studentImage.createdAt,
+        byteSize: studentImage.byteSize,
+        width: studentImage.width,
+        height: studentImage.height,
+        classroomName: classroom.name,
+      })
+      .from(studentImage)
+      .innerJoin(learningMessage, eq(learningMessage.id, studentImage.messageId))
+      .innerJoin(learningSession, eq(learningSession.id, learningMessage.sessionId))
+      .innerJoin(classroom, eq(classroom.id, learningSession.classroomId))
+      .where(eq(learningSession.studentId, student.id))
+      .orderBy(desc(studentImage.createdAt))
+      .limit(MY_IMAGES_SHOWN),
     db
       .select({
         id: deletionRequest.id,
@@ -145,6 +168,8 @@ export async function getMyDataOverview() {
       retentionDays: c.retentionDays ?? defaultDays,
       transcriptAccess: gate && c.transcriptAccess,
     })),
+    images,
+    imagesShownLimit: MY_IMAGES_SHOWN,
     requests,
     pending: requests.some((r) => r.status === "pending"),
   };

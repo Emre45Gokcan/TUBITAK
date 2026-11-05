@@ -35,6 +35,7 @@ export const ASSIGNMENT_FORM_FIELDS = [
   "hintLimit",
   "answerPolicy",
   "responseLength",
+  "imagesEnabled",
 ] as const;
 
 export const ASSIGNMENT_FIELD_LABELS: Record<(typeof ASSIGNMENT_FORM_FIELDS)[number], string> = {
@@ -49,6 +50,7 @@ export const ASSIGNMENT_FIELD_LABELS: Record<(typeof ASSIGNMENT_FORM_FIELDS)[num
   hintLimit: "İpucu sınırı",
   answerPolicy: "Cevap açıklama politikası",
   responseLength: "Yanıt uzunluğu",
+  imagesEnabled: "Fotoğraf gönderme",
 };
 
 // Turkey has used UTC+3 all year since 2016; <input type="datetime-local"> has no zone.
@@ -96,6 +98,8 @@ export const assignmentFormSchema = z
     hintLimit: z.preprocess(emptyToNull, z.coerce.number().int().min(0).max(MAX_HINTS).nullable()),
     answerPolicy: z.preprocess(emptyToNull, z.enum(ANSWER_POLICIES).nullable()),
     responseLength: z.preprocess(emptyToNull, z.enum(RESPONSE_LENGTHS).nullable()),
+    /** Checkbox: "on" when ticked, missing (empty) otherwise. */
+    imagesEnabled: z.string().optional().transform((value) => value === "on"),
   })
   .transform(({ hintLimit, answerPolicy, responseLength, ...rest }) => ({
     ...rest,
@@ -143,6 +147,7 @@ type Comparable = {
   dueAt: Date | null;
   personaVersionId: string;
   policy: AssignmentPolicy;
+  imagesEnabled: boolean;
 };
 
 /** Editor fields whose values differ (names only; the audit log adds persona and policy values). */
@@ -159,6 +164,7 @@ export function changedAssignmentFields(before: Comparable, after: Comparable): 
     hintLimit: String(a.policy.hintLimit ?? ""),
     answerPolicy: a.policy.answerPolicy ?? "",
     responseLength: a.policy.responseLength ?? "",
+    imagesEnabled: a.imagesEnabled ? "on" : "",
   });
   const x = flat(before);
   const y = flat(after);
@@ -180,6 +186,7 @@ export function assignmentFormDefaults(existing: Comparable | null, firstVersion
       hintLimit: "",
       answerPolicy: "",
       responseLength: "",
+      imagesEnabled: "",
     };
   }
   return {
@@ -194,6 +201,7 @@ export function assignmentFormDefaults(existing: Comparable | null, firstVersion
     hintLimit: existing.policy.hintLimit === null ? "" : String(existing.policy.hintLimit),
     answerPolicy: existing.policy.answerPolicy ?? "",
     responseLength: existing.policy.responseLength ?? "",
+    imagesEnabled: existing.imagesEnabled ? "on" : "",
   };
 }
 

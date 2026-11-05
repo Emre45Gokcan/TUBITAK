@@ -1,8 +1,11 @@
 import "server-only";
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { companionAudio, learningMessage, learningSession } from "@/db/schema";
+import { companionAudio, learningMessage, learningSession, studentImage } from "@/db/schema";
 import { COMPANION_MAX_RECORDING_SECONDS } from "@/lib/companion-config";
+import { imageStore } from "@/server/images/config";
+import { attachPendingImage, discardPendingImage, storePendingImage } from "@/server/images/lifecycle";
+import type { ProcessedImage } from "@/server/images/process";
 import { RobotApiError } from "@/server/robot/errors";
 import { aiProviders } from "@/server/robot/providers";
 import type { HistoryMessage, Reply } from "@/server/robot/reply-format";
@@ -23,6 +26,8 @@ export type CompanionTalkResult = {
   text: string;
   emotion: Reply["emotion"];
   audio: { id: string; expiresAt: Date } | null;
+  /** The stored photo of the student's message (null for previews: their photos are never stored). */
+  imageId: string | null;
 };
 
 /** The assignment a student turn runs under (from the database, never from the request). */
@@ -48,19 +53,39 @@ async function ownedSession(access: StudentAccess, sessionId: string, assignment
   return row;
 }
 
-async function loadSessionHistory(sessionId: string): Promise<HistoryMessage[]> {
+/**
+ * The session's recent turns. Photos are marked on their messages; the most recent one is sent
+ * again (so follow-up questions about it work) unless this turn brings a new photo.
+ */
+async function loadSessionHistory(sessionId: string, resendLatestImage: boolean): Promise<HistoryMessage[]> {
   const rows = await db
-    .select({ role: learningMessage.role, content: learningMessage.content })
+    .select({ role: learningMessage.role, content: learningMessage.content, imageKey: studentImage.storageKey })
     .from(learningMessage)
+    .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
     .where(eq(learningMessage.sessionId, sessionId))
     .orderBy(desc(learningMessage.createdAt))
     .limit(HISTORY_LIMIT);
-  const history = rows.reverse();
+  const latestImageKey = resendLatestImage ? rows.find((r) => r.imageKey)?.imageKey : undefined;
+  const latestImage = latestImageKey ? await imageStore().get(latestImageKey).catch(() => null) : null;
+  const history: HistoryMessage[] = rows.reverse().map(({ role, content, imageKey }) => {
+    if (!imageKey) return { role, content };
+    if (imageKey === latestImageKey && latestImage) return { role, content, image: { data: latestImage, mediaType: "image/jpeg" } };
+    return { role, content, hadImage: true };
+  });
   while (history[0]?.role === "assistant") history.shift();
   return history;
 }
 
 type StudentAccess = Extract<CompanionAccess, { purpose: "student" }>;
+
+async function storeImageOrFail(image: ProcessedImage) {
+  try {
+    return await storePendingImage(image);
+  } catch (error) {
+    console.error("[images] could not store a photo", error);
+    throw new RobotApiError(503, "INTERNAL", "Fotoğraf şu an kaydedilemedi. Biraz sonra tekrar dene.");
+  }
+}
 
 /**
  * One web robot turn. `config` is the default study robot (students' general chat), the assignment's
@@ -75,6 +100,8 @@ export async function companionTalk(
     speak: boolean;
     /** Student assignment chat only; general chat and previews leave it out. */
     assignment?: SessionAssignment;
+    /** A photo already validated and cleaned (processImageUpload), and allowed for this chat. */
+    image?: ProcessedImage | null;
   },
   config: TurnConfig = WEB_ROBOT_CONFIG,
   providers: TurnProviders = aiProviders,
@@ -92,49 +119,71 @@ export async function companionTalk(
   // Expired speech is no longer downloadable; drop it.
   await db.delete(companionAudio).where(lt(companionAudio.expiresAt, sql`now()`));
 
-  const { transcript, reply, speech } = await runTurn(
-    {
-      input: request.input,
-      config,
-      loadHistory: async () => {
-        if (!student) return cleanPreviewHistory(request.previewHistory);
-        return existingSessionId ? loadSessionHistory(existingSessionId) : [];
-      },
-      speech: request.speak ? "mp3" : null,
-      maxRecordingSeconds: COMPANION_MAX_RECORDING_SECONDS,
-    },
-    providers,
-  );
+  const image = request.image ?? null;
+  // Only students' photos are kept (with their message). A preview photo goes to the AI and is gone.
+  const pendingKey = studentAccess && image ? await storeImageOrFail(image) : null;
 
-  const now = Date.now();
+  let turn: Awaited<ReturnType<typeof runTurn>>;
   let sessionId = existingSessionId;
-  if (studentAccess && transcript) {
-    sessionId = await db.transaction(async (tx) => {
-      let id = existingSessionId;
-      if (id) {
-        await tx.update(learningSession).set({ lastMessageAt: new Date(now) }).where(eq(learningSession.id, id));
-      } else {
-        const [created] = await tx
-          .insert(learningSession)
-          .values({
-            studentId: access.user.id,
-            classroomId: studentAccess.classroom.id,
-            assignmentId: assigned?.id ?? null,
-            personaVersionId: assigned?.personaVersionId ?? null,
-            assignmentRevision: assigned?.revision ?? null,
-            lastMessageAt: new Date(now),
-          })
-          .returning({ id: learningSession.id });
-        id = created.id;
-      }
-      // Explicit timestamps keep the user turn ordered before the reply.
-      await tx.insert(learningMessage).values([
-        { sessionId: id, role: "user", content: transcript, inputMode: request.input.kind, createdAt: new Date(now) },
-        { sessionId: id, role: "assistant", content: reply.text, emotion: reply.emotion, createdAt: new Date(now + 1) },
-      ]);
-      return id;
-    });
+  let imageId: string | null = null;
+  let now = Date.now();
+  try {
+    turn = await runTurn(
+      {
+        input: request.input,
+        config,
+        loadHistory: async () => {
+          if (!student) return cleanPreviewHistory(request.previewHistory);
+          return existingSessionId ? loadSessionHistory(existingSessionId, !image) : [];
+        },
+        speech: request.speak ? "mp3" : null,
+        maxRecordingSeconds: COMPANION_MAX_RECORDING_SECONDS,
+        image: image ? { data: image.data, mediaType: image.contentType } : null,
+      },
+      providers,
+    );
+    now = Date.now();
+
+    const { transcript, reply } = turn;
+    if (studentAccess && (transcript || image)) {
+      const saved = await db.transaction(async (tx) => {
+        let id = existingSessionId;
+        if (id) {
+          await tx.update(learningSession).set({ lastMessageAt: new Date(now) }).where(eq(learningSession.id, id));
+        } else {
+          const [created] = await tx
+            .insert(learningSession)
+            .values({
+              studentId: access.user.id,
+              classroomId: studentAccess.classroom.id,
+              assignmentId: assigned?.id ?? null,
+              personaVersionId: assigned?.personaVersionId ?? null,
+              assignmentRevision: assigned?.revision ?? null,
+              lastMessageAt: new Date(now),
+            })
+            .returning({ id: learningSession.id });
+          id = created.id;
+        }
+        // Explicit timestamps keep the user turn ordered before the reply.
+        const rows = await tx
+          .insert(learningMessage)
+          .values([
+            { sessionId: id, role: "user", content: transcript, inputMode: request.input.kind, createdAt: new Date(now) },
+            { sessionId: id, role: "assistant", content: reply.text, emotion: reply.emotion, createdAt: new Date(now + 1) },
+          ])
+          .returning({ id: learningMessage.id, role: learningMessage.role });
+        const said = rows.find((r) => r.role === "user")!;
+        const attached = pendingKey && image ? await attachPendingImage(tx, said.id, pendingKey, image) : null;
+        return { id, imageId: attached };
+      });
+      sessionId = saved.id;
+      imageId = saved.imageId;
+    }
+  } catch (error) {
+    if (pendingKey) await discardPendingImage(pendingKey);
+    throw error;
   }
+  const { transcript, reply, speech } = turn;
 
   let audio: CompanionTalkResult["audio"] = null;
   if (speech) {
@@ -152,5 +201,5 @@ export async function companionTalk(
     audio = { id: row.id, expiresAt };
   }
 
-  return { sessionId, sessionRestarted, transcript, text: reply.text, emotion: reply.emotion, audio };
+  return { sessionId, sessionRestarted, transcript, text: reply.text, emotion: reply.emotion, audio, imageId };
 }

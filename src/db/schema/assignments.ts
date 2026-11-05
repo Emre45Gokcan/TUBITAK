@@ -1,6 +1,6 @@
 // Assignments (Phase 3): one class, one pinned persona version, a help policy.
 import { relations } from "drizzle-orm";
-import { index, integer, jsonb, pgTable, smallint, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 // Relative imports: drizzle-kit loads schema files without the "@/" path alias.
 import type { AssignmentPolicy } from "../../lib/assignment";
 import { user } from "./auth";
@@ -33,6 +33,8 @@ export const assignment = pgTable(
       .notNull()
       .references(() => personaVersion.id, { onDelete: "restrict" }),
     policy: jsonb("policy").$type<AssignmentPolicy>().notNull(),
+    /** Students may send a photo with their messages (Phase 5). Off until the teacher allows it. */
+    imagesEnabled: boolean("images_enabled").default(false).notNull(),
     /** Incremented on every saved change; each learning session records the revision it ran under. */
     revision: integer("revision").default(1).notNull(),
     publishedAt: timestamp("published_at", { withTimezone: true }),

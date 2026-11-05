@@ -2,6 +2,7 @@
 
 import {
   CircleAlertIcon,
+  ImagePlusIcon,
   InfoIcon,
   Loader2Icon,
   MicIcon,
@@ -17,8 +18,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ImagePrepareError, type PreparedImage, prepareImage } from "@/lib/browser/image-prepare";
 import { type MicRecording, startMicRecording } from "@/lib/browser/mic-recorder";
 import {
+  COMPANION_IMAGE_TYPES,
   COMPANION_MAX_RECORDING_SECONDS,
   COMPANION_MAX_TEXT_CHARS,
   COMPANION_PHASE_LABELS,
@@ -38,6 +41,8 @@ export type ChatMessage = {
   inputMode?: "text" | "voice" | null;
   /** Object URL of the spoken reply, kept for replay while the page is open. */
   audio?: string | null;
+  /** The photo sent with a user message: a local object URL, or /api/companion/images/[id]. */
+  image?: { src: string } | null;
 };
 
 type TalkResponse =
@@ -49,6 +54,7 @@ type TalkResponse =
       text: string;
       emotion: string;
       audioUrl: string | null;
+      imageUrl?: string | null;
     }
   | { success: false; error: { code: string; message: string } };
 
@@ -94,6 +100,7 @@ export function CompanionChat({
   look,
   initialSessionId,
   initialMessages,
+  imagesAllowed = false,
 }: {
   mode: "student" | "preview";
   /** Required for students; a teacher's persona sandbox has none. */
@@ -105,6 +112,8 @@ export function CompanionChat({
   look?: PersonaAvatar;
   initialSessionId: string | null;
   initialMessages: ChatMessage[];
+  /** One photo per message is allowed here (decided on the server; checked again on every send). */
+  imagesAllowed?: boolean;
 }) {
   const [state, dispatch] = useReducer(companionReducer, initialCompanionState);
   const [messages, setMessages] = useState(initialMessages);
@@ -113,11 +122,15 @@ export function CompanionChat({
   const [draft, setDraft] = useState("");
   const [level, setLevel] = useState(0);
   const [elapsed, setElapsed] = useState(0);
+  const [pendingImage, setPendingImage] = useState<PreparedImage | null>(null);
+  const [preparingImage, setPreparingImage] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const network = useSyncExternalStore(subscribeNetwork, networkSnapshot, () => "online" as const);
   // Unique per instance: a hidden, still-mounted chat from another page may share the document.
   const textId = useId();
 
   const recording = useRef<MicRecording | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
   const objectUrls = useRef<string[]>([]);
   const active = useRef(true);
@@ -163,6 +176,8 @@ export function CompanionChat({
       return;
     }
     dispatch({ type: "send" });
+    // The photo chosen when the message is sent goes with it (text or voice).
+    const image = imagesAllowed ? pendingImage : null;
 
     const form = new FormData();
     if (classroomId) form.set("classroomId", classroomId);
@@ -171,11 +186,15 @@ export function CompanionChat({
     form.set("speak", speak ? "1" : "0");
     if (mode === "student" && sessionId) form.set("sessionId", sessionId);
     if (mode === "preview") {
-      const history = messages.slice(-PREVIEW_HISTORY_LIMIT).map(({ role, content }) => ({ role, content }));
+      // Only a marker for earlier photos: a preview photo is used for its own message only.
+      const history = messages
+        .slice(-PREVIEW_HISTORY_LIMIT)
+        .map(({ role, content, image: had }) => ({ role, content, ...(had ? { hadImage: true } : {}) }));
       form.set("history", JSON.stringify(history));
     }
     if (input.kind === "text") form.set("text", input.text);
     else form.set("audio", new Blob([new Uint8Array(input.wav)], { type: "audio/wav" }), "recording.wav");
+    if (image) form.set("image", image.file);
 
     let body: TalkResponse | null;
     try {
@@ -203,9 +222,15 @@ export function CompanionChat({
 
     const emotion = normalizeEmotion(body.emotion);
     const reply: ChatMessage = { id: localId(), role: "assistant", content: body.text, emotion };
-    const said: ChatMessage[] = body.transcript
-      ? [{ id: localId(), role: "user", content: body.transcript, inputMode: input.kind }]
-      : [];
+    const said: ChatMessage[] =
+      body.transcript || image
+        ? [{ id: localId(), role: "user", content: body.transcript, inputMode: input.kind, image: image ? { src: image.url } : null }]
+        : [];
+    if (image) {
+      // The preview URL now shows the sent photo; it is released with the conversation.
+      objectUrls.current.push(image.url);
+      setPendingImage(null);
+    }
     // The teacher changed the assignment: the server started a new session under the new settings.
     const restarted = Boolean(body.sessionRestarted);
     setMessages((prev) => [...(restarted ? [] : prev), ...said, reply]);
@@ -297,8 +322,38 @@ export function CompanionChat({
   function submitText(event?: React.FormEvent) {
     event?.preventDefault();
     const text = draft.trim();
-    if (!text || busy) return;
+    if ((!text && !pendingImage) || busy || preparingImage) return;
     void send({ kind: "text", text });
+  }
+
+  async function chooseImage(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Lets the same file be chosen again after removing it.
+    event.target.value = "";
+    if (!file) return;
+    setImageError(null);
+    setPreparingImage(true);
+    try {
+      const prepared = await prepareImage(file);
+      if (!active.current) {
+        URL.revokeObjectURL(prepared.url);
+        return;
+      }
+      setPendingImage((previous) => {
+        if (previous) URL.revokeObjectURL(previous.url);
+        return prepared;
+      });
+    } catch (error) {
+      setImageError(error instanceof ImagePrepareError ? error.message : "Fotoğraf hazırlanamadı. Başka bir fotoğraf dene.");
+    } finally {
+      setPreparingImage(false);
+    }
+  }
+
+  function removeImage() {
+    if (pendingImage) URL.revokeObjectURL(pendingImage.url);
+    setPendingImage(null);
+    setImageError(null);
   }
 
   function replay(message: ChatMessage) {
@@ -456,7 +511,18 @@ export function CompanionChat({
                     : "Sen"
                   : `Robot${m.emotion ? ` · ${EMOTION_LABELS[m.emotion]}` : ""}`}
               </span>
-              <span className="whitespace-pre-line break-words">{m.content}</span>
+              {m.image && (
+                <a href={m.image.src} target="_blank" rel="noreferrer" className="block justify-self-start">
+                  {/* Private photo (object URL or authorized route): not for the image optimizer. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={m.image.src}
+                    alt="Gönderilen fotoğraf"
+                    className="max-h-60 w-auto max-w-full rounded-lg border bg-background object-contain"
+                  />
+                </a>
+              )}
+              {m.content && <span className="whitespace-pre-line break-words">{m.content}</span>}
               {m.audio && (
                 <Button
                   type="button"
@@ -481,6 +547,43 @@ export function CompanionChat({
         </ol>
 
         <form onSubmit={submitText} className="grid gap-2">
+          {imagesAllowed && (pendingImage || preparingImage || imageError) && (
+            <div className="flex flex-wrap items-start gap-3 rounded-lg border p-2" data-testid="image-pending">
+              {pendingImage && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={pendingImage.url}
+                  alt="Gönderilecek fotoğrafın önizlemesi"
+                  className="size-24 rounded-md border bg-background object-contain"
+                />
+              )}
+              <div className="grid min-w-0 flex-1 gap-1 text-xs">
+                {preparingImage && (
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <Loader2Icon className="size-3.5 animate-spin" aria-hidden />
+                    Fotoğraf hazırlanıyor…
+                  </span>
+                )}
+                {pendingImage && (
+                  <span>
+                    Fotoğraf hazır ({pendingImage.width}×{pendingImage.height}). Sorunu yazıp ya da söyleyip gönder; bu
+                    fotoğraf mesajınla birlikte gider.
+                  </span>
+                )}
+                {imageError && (
+                  <span role="alert" className="text-destructive">
+                    {imageError}
+                  </span>
+                )}
+              </div>
+              {(pendingImage || imageError) && (
+                <Button type="button" variant="ghost" size="xs" onClick={removeImage} disabled={busy}>
+                  <XIcon aria-hidden />
+                  {pendingImage ? "Fotoğrafı kaldır" : "Kapat"}
+                </Button>
+              )}
+            </div>
+          )}
           <Label htmlFor={textId}>Yazarak konuş</Label>
           <Textarea
             id={textId}
@@ -493,7 +596,11 @@ export function CompanionChat({
                 submitText();
               }
             }}
-            placeholder="Mesajını yaz… (Enter gönderir, Shift+Enter yeni satır)"
+            placeholder={
+              imagesAllowed
+                ? "Mesajını yaz ya da fotoğraf ekle… (Enter gönderir, Shift+Enter yeni satır)"
+                : "Mesajını yaz… (Enter gönderir, Shift+Enter yeni satır)"
+            }
             disabled={busy}
             aria-describedby={`${textId}-hint`}
           />
@@ -502,18 +609,53 @@ export function CompanionChat({
               {draft.length}/{COMPANION_MAX_TEXT_CHARS}
             </span>
             <div className="flex flex-wrap gap-2">
+              {imagesAllowed && (
+                <>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept={COMPANION_IMAGE_TYPES.join(",")}
+                    className="hidden"
+                    tabIndex={-1}
+                    aria-hidden
+                    onChange={(event) => void chooseImage(event)}
+                    data-testid="image-input"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => fileInput.current?.click()}
+                    disabled={busy || preparingImage}
+                  >
+                    <ImagePlusIcon aria-hidden />
+                    {pendingImage ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}
+                  </Button>
+                </>
+              )}
               {mode === "student" && messages.length > 0 && (
                 <Button type="button" variant="ghost" onClick={newConversation} disabled={busy}>
                   <RotateCcwIcon aria-hidden />
                   Yeni konuşma
                 </Button>
               )}
-              <Button type="submit" disabled={busy || !draft.trim() || network === "offline"}>
+              <Button
+                type="submit"
+                disabled={busy || preparingImage || (!draft.trim() && !pendingImage) || network === "offline"}
+              >
                 <SendIcon aria-hidden />
                 Gönder
               </Button>
             </div>
           </div>
+          {imagesAllowed && (
+            <p className="text-xs text-muted-foreground">
+              Mesaj başına bir fotoğraf (JPEG, PNG veya WebP; en fazla 2 MB). Konum ve kamera bilgileri gönderilmeden
+              silinir. Fotoğrafta yüzün, adın ya da okul numaran görünmesin.{" "}
+              {mode === "student"
+                ? "Fotoğraf konuşmanla birlikte saklanır ve konuşmayla birlikte silinir."
+                : "Önizleme fotoğrafları kaydedilmez ve yalnızca gönderildikleri mesajda kullanılır."}
+            </p>
+          )}
         </form>
       </section>
 

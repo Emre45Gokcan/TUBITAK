@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_DATABASE_URL, assertThrowawayDatabase } from "./tests/test-database";
+import { E2E_DATABASE_URL, E2E_IMAGE_DIR, assertThrowawayDatabase } from "./tests/test-database";
 
 const PORT = 3100;
 export const BASE_URL = `http://localhost:${PORT}`;
@@ -45,6 +45,9 @@ export default defineConfig({
       BETTER_AUTH_URL: BASE_URL,
       BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0123456789",
       ROBOT_AI_MOCK: "1",
+      // Local file storage in a temporary folder, never .data/student-images.
+      IMAGE_STORAGE: "local",
+      IMAGE_STORAGE_DIR: E2E_IMAGE_DIR,
       ANTHROPIC_API_KEY: "e2e-placeholder-not-a-key",
       OPENAI_API_KEY: "e2e-placeholder-not-a-key",
       RESEND_API_KEY: "",

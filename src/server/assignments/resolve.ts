@@ -17,6 +17,8 @@ export type ResolvedAssignment = {
   personaVersionId: string;
   personaLabel: string;
   avatar: PersonaAvatar;
+  /** The teacher allows photos in this assignment (the platform gate is checked separately). */
+  imagesEnabled: boolean;
   turnConfig: TurnConfig;
 };
 
@@ -52,6 +54,7 @@ export async function resolveAssignmentForTalk(access: CompanionAccess, assignme
       policy: assignment.policy,
       revision: assignment.revision,
       personaVersionId: assignment.personaVersionId,
+      imagesEnabled: assignment.imagesEnabled,
       config: personaVersion.config,
     })
     .from(assignment)
@@ -70,6 +73,7 @@ export async function resolveAssignmentForTalk(access: CompanionAccess, assignme
     personaVersionId: row.personaVersionId,
     personaLabel: config.data.character.name,
     avatar: config.data.character.avatar,
+    imagesEnabled: row.imagesEnabled,
     turnConfig: assignmentTurnConfig(config.data, { ...row, policy: policy.data }),
   };
 }

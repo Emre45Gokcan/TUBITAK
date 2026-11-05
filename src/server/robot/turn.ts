@@ -4,7 +4,7 @@
 import { type RobotEmotion, normalizeEmotion } from "@/lib/robot-config";
 import { parseWav } from "@/lib/wav";
 import { RobotApiError } from "./errors";
-import type { HistoryMessage, Reply, ReplyChannel, ReplyInput } from "./reply-format";
+import type { HistoryMessage, Reply, ReplyChannel, ReplyImage, ReplyInput } from "./reply-format";
 import type { Speech, SpeechFormat } from "./speech";
 
 export type SpeechLanguage = "tr" | "en";
@@ -65,6 +65,8 @@ export async function runTurn(
     /** Format of the spoken reply, or null for a text-only reply (no text-to-speech call). */
     speech: SpeechFormat | null;
     maxRecordingSeconds: number;
+    /** Web robot: a photo sent with this message (the message may then have no text). */
+    image?: ReplyImage | null;
   },
   providers: TurnProviders,
 ): Promise<TurnResult> {
@@ -80,8 +82,9 @@ export async function runTurn(
     transcript = input.text.trim();
   }
 
+  const image = options.image ?? null;
   let reply = DIDNT_HEAR;
-  if (transcript) {
+  if (transcript || image) {
     reply = await providers.generateReply({
       channel: config.channel,
       model: config.model,
@@ -89,6 +92,7 @@ export async function runTurn(
       enabledEmotions: config.enabledEmotions,
       history: await options.loadHistory(),
       userText: transcript,
+      ...(image ? { image } : {}),
     });
   }
   const emotion = normalizeEmotion(reply.emotion, config.enabledEmotions);

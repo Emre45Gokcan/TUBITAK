@@ -28,8 +28,11 @@ export async function generateReply(input: ReplyInput): Promise<Reply> {
 
   if (aiMockEnabled()) {
     const turn = input.history.filter((m) => m.role === "user").length + 1;
+    const seen = input.image
+      ? " Gönderdiğin görseli de aldım; el yazısının ya da bir kısmın net olmadığı yerde sana söyleyeceğim."
+      : "";
     return {
-      text: `Simülasyon yanıtı: bu konuşmadaki ${turn}. mesajını aldım.`,
+      text: `Simülasyon yanıtı: bu konuşmadaki ${turn}. mesajını aldım.${seen}`,
       emotion: normalizeEmotion(["happy", "neutral", "angry"][turn % 3], emotions),
     };
   }

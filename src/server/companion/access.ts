@@ -94,3 +94,22 @@ export async function requireCompanionRateLimit(access: CompanionAccess) {
     throw new RobotApiError(429, "RATE_LIMITED", "Çok fazla mesaj gönderdin. Biraz bekleyip tekrar dene.");
   }
 }
+
+/** A message with a photo costs more (image tokens, storage): separate daily caps on top of the above. */
+export async function requireCompanionImageRateLimit(access: CompanionAccess) {
+  const { user } = access;
+  const limits =
+    access.purpose === "student"
+      ? [
+          { key: `companion:image-day:${user.id}`, max: COMPANION_LIMITS.imagesPerUserDay, windowSeconds: 86_400 },
+          {
+            key: `companion:image-class-day:${access.classroom.id}`,
+            max: COMPANION_LIMITS.imagesPerClassroomDay,
+            windowSeconds: 86_400,
+          },
+        ]
+      : [{ key: `companion:preview-image-day:${user.id}`, max: COMPANION_LIMITS.previewImagesPerDay, windowSeconds: 86_400 }];
+  if (!(await withinRateLimits(limits))) {
+    throw new RobotApiError(429, "RATE_LIMITED", "Bugün çok fazla fotoğraf gönderdin. Yarın tekrar deneyebilirsin.");
+  }
+}

@@ -13,6 +13,7 @@ import { ASSIGNMENT_FIELD_LABELS, helpSummary } from "@/lib/assignment";
 import { formatDateTime } from "@/lib/format";
 import { ANSWER_POLICY_LABELS, RESPONSE_LENGTH_LABELS, SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import { publishAssignmentAction, setAssignmentArchivedAction } from "@/server/actions/assignments";
+import { studentImagesEnabled } from "@/server/images/config";
 import { getTeacherAssignment } from "@/server/queries/assignments";
 
 export const metadata: Metadata = { title: "Ödev" };
@@ -170,6 +171,11 @@ async function AssignmentDetail({ params }: Pick<PageProps<"/ogretmen/siniflar/[
             <dd>
               {RESPONSE_LENGTH_LABELS[effective.responseLength]}
               {a.policy.responseLength !== null && " (ödev için ayarlandı)"}
+            </dd>
+            <dt className="text-muted-foreground">Fotoğraf gönderme</dt>
+            <dd data-testid="assignment-images">
+              {a.imagesEnabled ? "Açık: öğrenciler mesajlarına bir fotoğraf ekleyebilir" : "Kapalı"}
+              {a.imagesEnabled && !studentImagesEnabled() && " (bu ortamda fotoğraf yükleme henüz açılmadı)"}
             </dd>
           </dl>
           <p className="text-muted-foreground">Öğrencilere gösterilen: “{helpSummary(effective)}”</p>

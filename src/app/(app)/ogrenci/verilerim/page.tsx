@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
+import { formatBytes } from "@/lib/image-format";
 import { getMyDataOverview } from "@/server/queries/privacy";
 import { DeletionRequestForm } from "./deletion-form";
 
@@ -30,15 +31,17 @@ export default function MyDataPage() {
 }
 
 async function MyData() {
-  const { classes, requests, pending } = await getMyDataOverview();
+  const { classes, images, imagesShownLimit, requests, pending } = await getMyDataOverview();
+  const totalImages = classes.reduce((sum, c) => sum + c.images, 0);
   return (
     <>
       <Card>
         <CardHeader>
           <CardTitle>Saklanan konuşmalar</CardTitle>
           <CardDescription>
-            Yazdığın ya da sesinden yazıya çevrilen mesajlar ve robotun yanıtları saklanır. Ses kayıtların saklanmaz.
-            Konuşmalar, son mesajdan sonra sınıfın saklama süresi dolunca otomatik silinir.
+            Yazdığın ya da sesinden yazıya çevrilen mesajlar, ödevlerde gönderdiğin fotoğraflar ve robotun yanıtları
+            saklanır. Ses kayıtların saklanmaz. Konuşmalar fotoğraflarıyla birlikte, son mesajdan sonra sınıfın saklama
+            süresi dolunca otomatik silinir.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -52,6 +55,7 @@ async function MyData() {
                     <TableHead>Sınıf</TableHead>
                     <TableHead className="text-right">Konuşma</TableHead>
                     <TableHead className="text-right">Mesaj</TableHead>
+                    <TableHead className="text-right">Fotoğraf</TableHead>
                     <TableHead>Saklama</TableHead>
                     <TableHead>Öğretmen konuşmaları okuyabilir mi?</TableHead>
                   </TableRow>
@@ -62,6 +66,7 @@ async function MyData() {
                       <TableCell>{c.classroomName}</TableCell>
                       <TableCell className="text-right tabular-nums">{c.conversations}</TableCell>
                       <TableCell className="text-right tabular-nums">{c.messages}</TableCell>
+                      <TableCell className="text-right tabular-nums">{c.images}</TableCell>
                       <TableCell>Son mesajdan {c.retentionDays} gün</TableCell>
                       <TableCell>{c.transcriptAccess ? "Evet (okul onayıyla)" : "Hayır, yalnızca sayısal özetler"}</TableCell>
                     </TableRow>
@@ -77,12 +82,47 @@ async function MyData() {
         </CardContent>
       </Card>
 
+      {totalImages > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Fotoğrafların</CardTitle>
+            <CardDescription>
+              Robota gönderdiğin fotoğraflar, konum ve kamera bilgileri silinmiş hâlleriyle saklanır. Sınıftan ayrılsan
+              bile buradan indirebilirsin; konuşmaları silinince fotoğraflar da silinir.
+              {totalImages > images.length && ` En yeni ${imagesShownLimit} fotoğraf gösteriliyor; tamamı JSON indirmesinde listelenir.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="grid gap-2 text-sm" data-testid="my-images">
+              {images.map((image) => (
+                <li key={image.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2">
+                  <span>
+                    {image.classroomName} · {formatDateTime(image.createdAt)}
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {image.width}×{image.height} · {formatBytes(image.byteSize)}
+                    </span>
+                  </span>
+                  <a
+                    href={`/api/ogrenci/verilerim/gorseller/${image.id}`}
+                    download
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <DownloadIcon aria-hidden />
+                    İndir
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Silme talebi</CardTitle>
           <CardDescription>
             Konuşmalarının saklama süresinden önce silinmesini isteyebilirsin. Talebini okul yöneticisi inceler;
-            tamamlanınca konuşmalar ve onlara bağlı tüm veriler silinir.
+            tamamlanınca konuşmalar ve onlara bağlı tüm veriler (fotoğraflar dahil) silinir.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">

@@ -116,7 +116,14 @@ export const companionTalkSchema = z.object({
     })
     .pipe(
       z
-        .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(2000) }))
+        .array(
+          z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string().max(2000),
+            /** The message had a photo (the photo itself is never sent back). */
+            hadImage: z.boolean().optional(),
+          }),
+        )
         .max(PREVIEW_HISTORY_LIMIT * 2),
     ),
 });

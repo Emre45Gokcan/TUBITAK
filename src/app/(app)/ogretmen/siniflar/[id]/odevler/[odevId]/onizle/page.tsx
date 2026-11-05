@@ -8,6 +8,7 @@ import { PageSkeleton } from "@/components/page-skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { helpSummary } from "@/lib/assignment";
 import { webRobotEnabled } from "@/server/companion/config";
+import { studentImagesEnabled } from "@/server/images/config";
 import { getTeacherAssignment } from "@/server/queries/assignments";
 
 export const metadata: Metadata = { title: "Ödev önizlemesi" };
@@ -35,7 +36,8 @@ async function AssignmentPreview({ params }: Pick<PageProps<"/ogretmen/siniflar/
         <AlertTitle>Önizleme modu</AlertTitle>
         <AlertDescription>
           Robot, öğrencilerin bu ödevde göreceği persona sürümü ve yardım kurallarıyla yanıt verir ({helpSummary(effective)})
-          Önizleme mesajları kaydedilmez ve öğrenci verisine yazılmaz.
+          Önizleme mesajları ve fotoğrafları kaydedilmez ve öğrenci verisine yazılmaz.
+          {a.imagesEnabled ? " Bu ödevde fotoğraf gönderilebilir; deneme fotoğrafı ekleyebilirsiniz." : " Bu ödevde fotoğraf kapalı."}
         </AlertDescription>
       </Alert>
       {webRobotEnabled() ? (
@@ -46,6 +48,7 @@ async function AssignmentPreview({ params }: Pick<PageProps<"/ogretmen/siniflar/
           look={persona.character.avatar}
           initialSessionId={null}
           initialMessages={[]}
+          imagesAllowed={a.imagesEnabled && studentImagesEnabled()}
         />
       ) : (
         <p className="text-sm text-muted-foreground">Web robotu bu ortamda henüz kullanıma açılmadı.</p>

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ROBOT_EMOTIONS } from "@/lib/robot-config";
 import { encodeWav, toneWav } from "@/lib/wav";
 import { RobotApiError } from "./errors";
-import { FALLBACK_REPLY, type Reply } from "./reply-format";
+import { FALLBACK_REPLY, type Reply, type ReplyInput } from "./reply-format";
 import { DIDNT_HEAR, type TurnConfig, type TurnProviders, runTurn } from "./turn";
 
 const config: TurnConfig = {
@@ -103,6 +103,30 @@ describe("runTurn", () => {
       providers,
     );
     expect(result.reply.emotion).toBe("neutral");
+  });
+
+  it("a photo without text or speech is still answered, with the photo", async () => {
+    const providers = fakeProviders();
+    const image = { data: new Uint8Array([1, 2, 3]), mediaType: "image/jpeg" as const };
+    const result = await runTurn({ ...base, input: { kind: "text", text: "" }, image }, providers);
+    expect(result.transcript).toBe("");
+    expect(result.reply.text).toBe("Harika bir soru!");
+    expect(providers.generateReply).toHaveBeenCalledWith(expect.objectContaining({ userText: "", image }));
+  });
+
+  it("a silent recording with a photo is answered about the photo, without speech-to-text", async () => {
+    const providers = fakeProviders();
+    const image = { data: new Uint8Array([1]), mediaType: "image/jpeg" as const };
+    const result = await runTurn({ ...base, input: { kind: "voice", wav: toneWav(0.1) }, image }, providers);
+    expect(providers.transcribe).not.toHaveBeenCalled();
+    expect(result.reply.text).toBe("Harika bir soru!");
+  });
+
+  it("without a photo the request has no image field (physical robot unchanged)", async () => {
+    const providers = fakeProviders();
+    await runTurn({ ...base, input: { kind: "text", text: "Merhaba" } }, providers);
+    const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
+    expect(request).not.toHaveProperty("image");
   });
 
   it("passes the refusal fallback through unchanged (no retry)", async () => {

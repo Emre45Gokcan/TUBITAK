@@ -9,6 +9,8 @@ export type RobotErrorCode =
   | "RATE_LIMITED"
   | "PAYLOAD_TOO_LARGE"
   | "INVALID_AUDIO"
+  | "INVALID_IMAGE"
+  | "IMAGES_DISABLED"
   | "INVALID_INPUT"
   | "NOT_FOUND"
   | "AI_NOT_CONFIGURED"

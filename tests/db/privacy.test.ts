@@ -224,7 +224,14 @@ describe("retention cleanup", () => {
     ]);
 
     const result = await runRetentionCleanup();
-    expect(result).toEqual({ learningSessions: 2, companionAudio: 1, robotAudio: 0, robotMessages: 1 });
+    expect(result).toEqual({
+      learningSessions: 2,
+      studentImages: 0,
+      companionAudio: 1,
+      robotAudio: 0,
+      robotMessages: 1,
+      storage: { deleted: 0, failed: 0, orphansQueued: 0 },
+    });
     const left = (await db.select({ id: learningSession.id }).from(learningSession)).map((s) => s.id);
     expect(left).toContain(kept.sessionId);
     expect(left).not.toContain(old.sessionId);
@@ -234,7 +241,17 @@ describe("retention cleanup", () => {
     expect((await db.select().from(robotMessage)).map((m) => m.content)).toEqual(["yeni"]);
 
     const [event] = await db.select().from(auditEvent).where(eq(auditEvent.action, "retention.cleanup"));
-    expect(event).toMatchObject({ actorId: "system", details: { ...result, sessionDays: 30, robotDays: 30 } });
+    // Storage results come after the transaction, so the audit event holds the record counts only.
+    expect(event.actorId).toBe("system");
+    expect(event.details).toEqual({
+      learningSessions: 2,
+      studentImages: 0,
+      companionAudio: 1,
+      robotAudio: 0,
+      robotMessages: 1,
+      sessionDays: 30,
+      robotDays: 30,
+    });
   });
 
   it("follows CONVERSATION_RETENTION_DAYS when a class has no setting", async () => {
@@ -269,7 +286,7 @@ describe("student data access and deletion requests", () => {
     expect(JSON.stringify(body)).toContain(SECRET_TEXT);
     expect(JSON.stringify(body)).not.toContain("Başkasının mesajı");
     const [event] = await db.select().from(auditEvent).where(eq(auditEvent.action, "student_data.export"));
-    expect(event.details).toEqual({ conversations: 1 });
+    expect(event.details).toEqual({ conversations: 1, images: 0 });
 
     signInAs(await createUser("teacher"));
     expect((await exportData(getRequest("/api/ogrenci/verilerim"))).status).toBe(403);
@@ -305,7 +322,7 @@ describe("student data access and deletion requests", () => {
     const events = await db.select().from(auditEvent).where(eq(auditEvent.targetId, request.id)).orderBy(auditEvent.createdAt);
     expect(events.map((e) => [e.action, e.details])).toEqual([
       ["deletion_request.create", { scope: "classroom" }],
-      ["deletion_request.complete", { deletedSessions: 1 }],
+      ["deletion_request.complete", { deletedSessions: 1, deletedImages: 0 }],
     ]);
   });
 

@@ -68,7 +68,12 @@ export async function createAssignmentAction(
       action: "assignment.create",
       targetType: "assignment",
       targetId: row.id,
-      details: { classroomId: room.id, personaVersionId: parsed.data.personaVersionId, policy: parsed.data.policy },
+      details: {
+        classroomId: room.id,
+        personaVersionId: parsed.data.personaVersionId,
+        policy: parsed.data.policy,
+        imagesEnabled: parsed.data.imagesEnabled,
+      },
     });
     return row.id;
   });
@@ -126,6 +131,7 @@ export async function updateAssignmentAction(
         revision: row.revision + 1,
         ...(personaChanged ? { personaVersion: { from: row.personaVersionId, to: parsed.data.personaVersionId } } : {}),
         ...(policyChanged ? { policy: parsed.data.policy } : {}),
+        ...(fields.includes("imagesEnabled") ? { imagesEnabled: parsed.data.imagesEnabled } : {}),
       },
     });
     return { classroomId: row.classroomId };

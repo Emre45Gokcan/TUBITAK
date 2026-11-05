@@ -57,6 +57,13 @@
       "when": 1793870693042,
       "tag": "0007_privacy_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793875659586,
+      "tag": "0008_student_images",
+      "breakpoints": true
     }
   ]
 }

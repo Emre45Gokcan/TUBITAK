@@ -4,20 +4,27 @@ import { after } from "next/server";
 import { db } from "@/db";
 import { companionAudio, robotAudio, robotMessage } from "@/db/schema";
 import { SYSTEM_ACTOR, recordAudit } from "@/server/audit";
+import { processStorageDeletions, queueOrphanedImages } from "@/server/images/lifecycle";
 import { consumeRateLimit } from "@/server/rate-limit";
 import { defaultRetentionDays, robotHistoryRetentionDays } from "./config";
 
 export type CleanupResult = {
   learningSessions: number;
+  /** Photo records removed with expired conversations. */
+  studentImages: number;
   companionAudio: number;
   robotAudio: number;
   robotMessages: number;
+  /** Stored photo objects deleted from storage in this run, and deletions left to retry. */
+  storage: { deleted: number; failed: number; orphansQueued: number };
 };
 
 /**
  * Deletes everything past its retention period:
  * - web robot sessions whose last message is older than the class's retention (or the default);
- *   their messages, spoken replies and teacher reviews go with them (on delete cascade);
+ *   their messages, photos, spoken replies and teacher reviews go with them (on delete cascade);
+ * - then the stored photo objects queued for deletion (by this run or earlier ones, failed
+ *   attempts included), and once a day, stored objects that no record refers to;
  * - expired spoken replies (web robot and physical robot);
  * - physical robot history older than ROBOT_HISTORY_RETENTION_DAYS.
  * Writes one audit event with the counts only.
@@ -26,21 +33,25 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
   const sessionDays = defaultRetentionDays();
   const robotDays = robotHistoryRetentionDays();
 
+  const expired = sql`
+    select s.id from learning_session s join classroom c on c.id = s.classroom_id
+    where s.last_message_at < now() - make_interval(days => coalesce(c.retention_days, ${sessionDays})::int)`;
   const result = await db.transaction(async (tx) => {
-    const sessions = await tx.execute(sql`
-      delete from learning_session s
-      using classroom c
-      where c.id = s.classroom_id
-        and s.last_message_at < now() - make_interval(days => coalesce(c.retention_days, ${sessionDays})::int)
+    // Photos first, only to count them; the delete trigger queues their stored objects.
+    const images = await tx.execute(sql`
+      delete from student_image i using learning_message m
+      where m.id = i.message_id and m.session_id in (${expired})
     `);
+    const sessions = await tx.execute(sql`delete from learning_session where id in (${expired})`);
     const audio = await tx.delete(companionAudio).where(lt(companionAudio.expiresAt, sql`now()`)).returning({ id: companionAudio.id });
     const deviceAudio = await tx.delete(robotAudio).where(lt(robotAudio.expiresAt, sql`now()`)).returning({ id: robotAudio.id });
     const messages = await tx
       .delete(robotMessage)
       .where(lt(robotMessage.createdAt, sql`now() - make_interval(days => ${robotDays}::int)`))
       .returning({ id: robotMessage.id });
-    const counts: CleanupResult = {
+    const counts = {
       learningSessions: sessions.rowCount ?? 0,
+      studentImages: images.rowCount ?? 0,
       companionAudio: audio.length,
       robotAudio: deviceAudio.length,
       robotMessages: messages.length,
@@ -54,8 +65,24 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
     });
     return counts;
   });
-  console.info(`[retention] ${JSON.stringify(result)}`);
-  return result;
+  const storage = await cleanImageStorage();
+  console.info(`[retention] ${JSON.stringify({ ...result, storage })}`);
+  return { ...result, storage };
+}
+
+/**
+ * Deletes queued photo objects; once a day also queues stored objects that no record refers to.
+ * Errors are logged, never thrown: the queue keeps everything that still has to be deleted.
+ */
+export async function cleanImageStorage(): Promise<CleanupResult["storage"]> {
+  const storage = { deleted: 0, failed: 0, orphansQueued: 0 };
+  try {
+    if (await consumeRateLimit("maintenance:image-orphans", 1, 86_400)) storage.orphansQueued = await queueOrphanedImages();
+    Object.assign(storage, await processStorageDeletions());
+  } catch (error) {
+    console.error("[retention] photo storage cleanup failed; will retry", error);
+  }
+  return storage;
 }
 
 /**

@@ -64,8 +64,9 @@ async function Transcript({ params }: Pick<Params, "params">) {
       <Alert>
         <ShieldCheckIcon />
         <AlertDescription>
-          Bu konuşmayı açtığınız denetim kaydına yazıldı (içerik yazılmaz). Değerlendirmeleriniz ve notlarınız yalnızca
-          sizin içindir; öğrenci görmez ve konuşma silinince onlar da silinir.
+          Bu konuşmayı açtığınız denetim kaydına yazıldı (içerik yazılmaz); öğrencinin gönderdiği her fotoğrafın
+          görüntülenmesi de ayrıca kaydedilir. Değerlendirmeleriniz ve notlarınız yalnızca sizin içindir; öğrenci görmez
+          ve konuşma silinince onlar da silinir.
         </AlertDescription>
       </Alert>
       <ol className="grid gap-3" data-testid="transcript">
@@ -81,7 +82,17 @@ async function Transcript({ params }: Pick<Params, "params">) {
               {m.role === "user" ? `Öğrenci${m.inputMode === "voice" ? " (sesli)" : ""}` : `Robot${m.emotion ? ` · ${EMOTION_LABELS[m.emotion]}` : ""}`}{" "}
               · {formatDateTime(m.createdAt)}
             </span>
-            <span className="whitespace-pre-line break-words">{m.content}</span>
+            {m.imageId && (
+              // Served only to this teacher while transcripts are allowed; each view is audited.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={`/api/companion/images/${m.imageId}`}
+                alt="Öğrencinin gönderdiği fotoğraf"
+                loading="lazy"
+                className="max-h-72 w-auto max-w-full justify-self-start rounded-lg border bg-background object-contain"
+              />
+            )}
+            {m.content && <span className="whitespace-pre-line break-words">{m.content}</span>}
             {m.role === "assistant" && <ReviewForm messageId={m.id} current={m.review} />}
           </li>
         ))}

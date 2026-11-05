@@ -92,6 +92,48 @@ export const companionAudio = pgTable(
   ],
 );
 
+/**
+ * A photo a student sent with one of their messages (at most one per message). The bytes are in
+ * private object storage under `storageKey`; this row holds only the key and facts about the
+ * cleaned image (never a file name, EXIF or location). Deleted with its message, so conversation
+ * retention, deletion requests and account deletion all remove it; a trigger then queues the
+ * stored object in `storage_deletion_queue` (see drizzle/0008_student_images.sql).
+ * Teacher previews never create rows here: their photos are not stored at all.
+ */
+export const studentImage = pgTable("student_image", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  messageId: uuid("message_id")
+    .notNull()
+    .unique("student_image_message_unique")
+    .references(() => learningMessage.id, { onDelete: "cascade" }),
+  storageKey: text("storage_key").notNull().unique("student_image_storage_key_unique"),
+  contentType: text("content_type").notNull(),
+  byteSize: integer("byte_size").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * Stored objects that must be deleted from object storage. Rows come from two places:
+ * - the delete trigger on `student_image` (in the same transaction as the deletion), and
+ * - an upload in progress: its key is queued *before* the object is written, with `notBefore`
+ *   an hour ahead; the transaction that attaches the photo to its message removes that row.
+ *   If the turn fails at any point, the object is deleted once `notBefore` has passed.
+ * A row is removed only after the object is gone, so failed deletions are retried.
+ */
+export const storageDeletionQueue = pgTable(
+  "storage_deletion_queue",
+  {
+    storageKey: text("storage_key").primaryKey(),
+    notBefore: timestamp("not_before", { withTimezone: true }).defaultNow().notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("storage_deletion_queue_not_before_idx").on(table.notBefore)],
+);
+
 export const learningSessionRelations = relations(learningSession, ({ one, many }) => ({
   student: one(user, { fields: [learningSession.studentId], references: [user.id] }),
   classroom: one(classroom, { fields: [learningSession.classroomId], references: [classroom.id] }),
@@ -102,4 +144,5 @@ export const learningSessionRelations = relations(learningSession, ({ one, many 
 
 export const learningMessageRelations = relations(learningMessage, ({ one }) => ({
   session: one(learningSession, { fields: [learningMessage.sessionId], references: [learningSession.id] }),
+  image: one(studentImage, { fields: [learningMessage.id], references: [studentImage.messageId] }),
 }));

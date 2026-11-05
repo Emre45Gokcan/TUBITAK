@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { webRobotEnabled } from "@/server/companion/config";
+import { studentImagesEnabled } from "@/server/images/config";
 import { listPreviewOptions } from "@/server/queries/personas";
 import { requireRole } from "@/server/session";
 
@@ -26,8 +27,8 @@ export default function PersonaSandboxPage({ searchParams }: PageProps<"/ogretme
         <EyeIcon />
         <AlertTitle>Önizleme modu</AlertTitle>
         <AlertDescription>
-          Mesajlar kaydedilmez ve hiçbir öğrencinin verisine yazılmaz; sayfayı yenileyince konuşma silinir. Yanıtlar
-          yapay zekâ servisine gönderilir ve kullanım ücreti oluşturur.
+          Mesajlar ve deneme fotoğrafları kaydedilmez ve hiçbir öğrencinin verisine yazılmaz; sayfayı yenileyince
+          konuşma silinir. Yanıtlar yapay zekâ servisine gönderilir ve kullanım ücreti oluşturur.
         </AlertDescription>
       </Alert>
       <Suspense fallback={<PageSkeleton />}>
@@ -46,5 +47,7 @@ async function Sandbox({ searchParams }: Pick<PageProps<"/ogretmen/personalar/on
   const options = await listPreviewOptions(viewer);
   const initialRef = typeof persona === "string" ? persona : "default";
   // Keyed: opening the sandbox for another persona must not keep the previous selection.
-  return <PersonaPreview key={initialRef} options={options} initialRef={initialRef} />;
+  return (
+    <PersonaPreview key={initialRef} options={options} initialRef={initialRef} imagesAllowed={studentImagesEnabled()} />
+  );
 }

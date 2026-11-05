@@ -24,6 +24,7 @@ export type AuditAction =
   | "assignment.archive"
   | "assignment.restore"
   | "transcript.view"
+  | "transcript.image_view"
   | "response.review"
   | "student_data.export"
   | "deletion_request.create"
@@ -37,6 +38,7 @@ export type AuditTarget =
   | "assignment"
   | "learning_session"
   | "learning_message"
+  | "student_image"
   | "deletion_request"
   | "student_data"
   | "system";

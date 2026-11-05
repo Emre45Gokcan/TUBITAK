@@ -10,6 +10,12 @@ export const COMPANION_MAX_TEXT_CHARS = 1000;
 /** A teacher preview keeps its history in the browser; only this many recent messages are sent. */
 export const PREVIEW_HISTORY_LIMIT = 20;
 
+/** One photo per message (homework, diagram, graph, handwriting). Checked again on the server. */
+export const COMPANION_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+export const COMPANION_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+/** Longest edge of a stored image; Claude reads up to about this size without downscaling. */
+export const COMPANION_IMAGE_MAX_EDGE = 1568;
+
 /** Requests per user and per class. Each turn may call STT, Claude and TTS, so these cap cost. */
 export const COMPANION_LIMITS = {
   userPer10Min: 20,
@@ -17,6 +23,10 @@ export const COMPANION_LIMITS = {
   classroomPerDay: 400,
   previewPer10Min: 20,
   previewPerDay: 100,
+  /** Messages with a photo cost more (image tokens, storage), so they have their own daily caps. */
+  imagesPerUserDay: 30,
+  imagesPerClassroomDay: 150,
+  previewImagesPerDay: 30,
 } as const;
 
 export const COMPANION_PHASE_LABELS = {

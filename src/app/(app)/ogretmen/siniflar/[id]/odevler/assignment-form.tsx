@@ -1,6 +1,6 @@
 "use client";
 
-import { InfoIcon } from "lucide-react";
+import { ImageIcon, InfoIcon } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useId } from "react";
 import { Field, FieldError } from "@/components/forms/field";
@@ -32,6 +32,8 @@ type Props = {
   versions: VersionOption[];
   submitLabel: string;
   cancelHref: string;
+  /** Photo uploads are switched on for this environment (platform gate and storage). */
+  imagesAvailable: boolean;
 };
 
 type FieldProps = { id: string; name: string; label: string; value: string; errors?: string[] };
@@ -84,7 +86,7 @@ function Select({ id, name, label, value, errors, options }: FieldProps & { opti
 }
 
 /** Assignment editor: what the students work on, which persona version helps, and the help rules. */
-export function AssignmentForm({ action, defaults, versions, submitLabel, cancelHref }: Props) {
+export function AssignmentForm({ action, defaults, versions, submitLabel, cancelHref, imagesAvailable }: Props) {
   const [state, formAction] = useActionState(action, initialActionState);
   // Unique ids: an earlier form can stay mounted (hidden) after navigation.
   const uid = useId();
@@ -170,6 +172,41 @@ export function AssignmentForm({ action, defaults, versions, submitLabel, cancel
             cevabı tespit edemez; yapay zekâ bu kurallara çoğunlukla uyar ama bu garanti değildir. Öğrenci yeni bir konuşma
             başlatırsa ipucu sayımı da baştan başlar.
           </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>3. Fotoğraflar</CardTitle>
+          <CardDescription>
+            Öğrenciler ödev sorusunun, bir şeklin, grafiğin ya da el yazısıyla çözümlerinin fotoğrafını robota
+            gönderebilir. Kapalıyken yalnızca yazı ve ses kullanılır.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 text-sm">
+          {/* Re-mounted with the submitted value after an error (defaultChecked is read once). */}
+          <label key={v.imagesEnabled ?? ""} className="flex items-start gap-2 rounded-lg border p-3">
+            <input
+              type="checkbox"
+              name="imagesEnabled"
+              defaultChecked={v.imagesEnabled === "on"}
+              className="mt-0.5 accent-primary"
+              aria-describedby={id("imagesEnabled-hint")}
+            />
+            <span className="grid gap-0.5">
+              <span className="font-medium">Öğrenciler bu ödevde fotoğraf gönderebilir</span>
+              <span id={id("imagesEnabled-hint")} className="text-xs text-muted-foreground">
+                Mesaj başına bir fotoğraf (JPEG, PNG veya WebP, en fazla 2 MB). Konum ve kamera bilgileri silinerek
+                saklanır; konuşmayla aynı süre tutulur ve konuşmayla birlikte silinir.
+              </span>
+            </span>
+          </label>
+          {!imagesAvailable && (
+            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <ImageIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              Fotoğraf yükleme bu ortamda henüz açılmadı; ayar kaydedilir ama öğrenciler fotoğraf gönderemez.
+            </p>
+          )}
         </CardContent>
       </Card>
 

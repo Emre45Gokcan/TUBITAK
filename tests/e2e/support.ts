@@ -40,7 +40,15 @@ function e2ePool() {
 }
 
 export async function countRows(
-  table: "learning_session" | "learning_message" | "robot_message" | "companion_audio" | "persona" | "persona_version" | "assignment",
+  table:
+    | "learning_session"
+    | "learning_message"
+    | "robot_message"
+    | "companion_audio"
+    | "persona"
+    | "persona_version"
+    | "assignment"
+    | "student_image",
 ) {
   const { rows } = await e2ePool().query<{ n: string }>(`select count(*)::text as n from "${table}"`);
   return Number(rows[0].n);
@@ -69,13 +77,20 @@ export async function personaIdByName(name: string): Promise<string> {
 }
 
 /** A synthetic assignment written straight to the e2e database (for drafts and edge cases). */
-export async function insertAssignment(values: { classroomId: string; title: string; published: boolean }) {
+export async function insertAssignment(values: { classroomId: string; title: string; published: boolean; imagesEnabled?: boolean }) {
   const f = fixture();
   const { rows } = await e2ePool().query<{ id: string }>(
-    `insert into assignment (classroom_id, created_by_id, title, instructions, subject, grade_level, learning_objective, persona_version_id, policy, published_at)
-     values ($1, $2, $3, 'Sentetik yönerge metni.', 'matematik', 10, 'Sentetik hedef.', $4, '{"hintLimit":null,"answerPolicy":null,"responseLength":null}', $5)
+    `insert into assignment (classroom_id, created_by_id, title, instructions, subject, grade_level, learning_objective, persona_version_id, policy, published_at, images_enabled)
+     values ($1, $2, $3, 'Sentetik yönerge metni.', 'matematik', 10, 'Sentetik hedef.', $4, '{"hintLimit":null,"answerPolicy":null,"responseLength":null}', $5, $6)
      returning id`,
-    [values.classroomId, f.users.teacher.id, values.title, f.assignmentPersona.versionId, values.published ? new Date() : null],
+    [
+      values.classroomId,
+      f.users.teacher.id,
+      values.title,
+      f.assignmentPersona.versionId,
+      values.published ? new Date() : null,
+      values.imagesEnabled ?? false,
+    ],
   );
   return rows[0].id;
 }

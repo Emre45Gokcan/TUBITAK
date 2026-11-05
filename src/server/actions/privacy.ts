@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
@@ -12,6 +12,7 @@ import {
   learningMessage,
   learningSession,
   responseReview,
+  studentImage,
 } from "@/db/schema";
 import type { ActionState } from "@/lib/action-state";
 import { MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, REVIEW_VERDICTS } from "@/lib/privacy";
@@ -19,7 +20,7 @@ import { paragraph } from "@/lib/text-fields";
 import { uuidSchema } from "@/lib/validation";
 import { recordAudit } from "@/server/audit";
 import { transcriptAccessAllowed } from "@/server/privacy/config";
-import { runRetentionCleanup } from "@/server/privacy/retention";
+import { cleanImageStorage, runRetentionCleanup } from "@/server/privacy/retention";
 import { requireRole } from "@/server/session";
 
 const uuidField = (formData: FormData, key: string) => {
@@ -173,9 +174,9 @@ export async function runRetentionCleanupAction(_prev: ActionState, _formData: F
   const result = await runRetentionCleanup();
   refresh();
   return {
-    success: `Temizlik tamamlandı: ${result.learningSessions} konuşma, ${result.robotMessages} robot mesajı, ${
+    success: `Temizlik tamamlandı: ${result.learningSessions} konuşma, ${result.studentImages} fotoğraf, ${result.robotMessages} robot mesajı, ${
       result.companionAudio + result.robotAudio
-    } ses dosyası silindi.`,
+    } ses dosyası silindi.${result.storage.failed ? ` ${result.storage.failed} fotoğraf dosyası silinemedi; bir sonraki temizlikte yeniden denenecek.` : ""}`,
   };
 }
 
@@ -222,7 +223,8 @@ export async function createDeletionRequestAction(_prev: ActionState, formData: 
 
 /**
  * Admin completes a pending deletion request: the student's sessions in scope are deleted with
- * their messages, spoken replies and teacher reviews (cascade). The request keeps only the count.
+ * their messages, photos, spoken replies and teacher reviews (cascade). The request keeps only the
+ * count. Stored photo objects are deleted right after (and retried by the cleanup if that fails).
  */
 export async function completeDeletionRequestAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const admin = await requireRole("admin");
@@ -236,15 +238,18 @@ export async function completeDeletionRequestAction(_prev: ActionState, formData
       .where(and(eq(deletionRequest.id, id), eq(deletionRequest.status, "pending")))
       .for("update");
     if (!request) return null;
-    const sessions = await tx
-      .delete(learningSession)
-      .where(
-        and(
-          eq(learningSession.studentId, request.studentId),
-          request.classroomId ? eq(learningSession.classroomId, request.classroomId) : undefined,
-        ),
-      )
-      .returning({ id: learningSession.id });
+    const inScope = and(
+      eq(learningSession.studentId, request.studentId),
+      request.classroomId ? eq(learningSession.classroomId, request.classroomId) : undefined,
+    );
+    // Counted for the audit log; deleted with their messages (the trigger queues the objects).
+    const [{ images }] = await tx
+      .select({ images: count() })
+      .from(studentImage)
+      .innerJoin(learningMessage, eq(learningMessage.id, studentImage.messageId))
+      .innerJoin(learningSession, eq(learningSession.id, learningMessage.sessionId))
+      .where(inScope);
+    const sessions = await tx.delete(learningSession).where(inScope).returning({ id: learningSession.id });
     if (!request.classroomId) {
       // Spoken replies not tied to a session (e.g. "didn't hear you") still belong to the student.
       await tx.delete(companionAudio).where(and(eq(companionAudio.ownerId, request.studentId), isNull(companionAudio.sessionId)));
@@ -258,11 +263,12 @@ export async function completeDeletionRequestAction(_prev: ActionState, formData
       action: "deletion_request.complete",
       targetType: "deletion_request",
       targetId: id,
-      details: { deletedSessions: sessions.length },
+      details: { deletedSessions: sessions.length, deletedImages: images },
     });
     return sessions.length;
   });
   if (deleted === null) return { error: "Talep bulunamadı ya da zaten sonuçlandı." };
+  await cleanImageStorage();
   refresh();
   return { success: `Talep tamamlandı: ${deleted} konuşma silindi.` };
 }

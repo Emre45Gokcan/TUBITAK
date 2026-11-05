@@ -20,10 +20,13 @@ export function PersonaPreview({
   options,
   initialRef,
   classroomId,
+  imagesAllowed = false,
 }: {
   options: PreviewOption[];
   initialRef: string;
   classroomId?: string;
+  /** Persona sandbox only: test photos (class previews mirror general chat, which has none). */
+  imagesAllowed?: boolean;
 }) {
   const selectId = useId();
   const [ref, setRef] = useState(options.some((o) => o.ref === initialRef) ? initialRef : "default");
@@ -57,6 +60,7 @@ export function PersonaPreview({
         look={selected.avatar}
         initialSessionId={null}
         initialMessages={[]}
+        imagesAllowed={imagesAllowed}
       />
     </div>
   );

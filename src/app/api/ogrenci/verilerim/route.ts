@@ -1,7 +1,7 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { connection } from "next/server";
 import { db } from "@/db";
-import { assignment, classroom, learningMessage, learningSession, personaVersion } from "@/db/schema";
+import { assignment, classroom, learningMessage, learningSession, personaVersion, studentImage } from "@/db/schema";
 import { istanbulDate } from "@/lib/analytics";
 import type { PersonaConfig } from "@/lib/persona";
 import { recordAudit } from "@/server/audit";
@@ -11,8 +11,9 @@ import { getCurrentUser } from "@/server/session";
 
 /**
  * GET /api/ogrenci/verilerim — the signed-in student's own web robot conversations as JSON.
- * Only their own sessions (any class, including classes they have left). The audit log records
- * that an export happened and how many conversations it held, never the content.
+ * Only their own sessions (any class, including classes they have left). Photos are listed with
+ * their facts and a download link (/api/ogrenci/verilerim/gorseller/[id], owner only). The audit
+ * log records that an export happened and how many conversations and photos it held, never content.
  */
 export async function GET(request: Request) {
   // Per-request only: never prerendered (the try/catch below would otherwise swallow Next's bail-out).
@@ -48,8 +49,16 @@ export async function GET(request: Request) {
             content: learningMessage.content,
             inputMode: learningMessage.inputMode,
             createdAt: learningMessage.createdAt,
+            image: {
+              id: studentImage.id,
+              contentType: studentImage.contentType,
+              byteSize: studentImage.byteSize,
+              width: studentImage.width,
+              height: studentImage.height,
+            },
           })
           .from(learningMessage)
+          .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
           .where(inArray(learningMessage.sessionId, sessions.map((s) => s.id)))
           .orderBy(asc(learningMessage.createdAt))
       : [];
@@ -59,13 +68,14 @@ export async function GET(request: Request) {
       action: "student_data.export",
       targetType: "student_data",
       targetId: student.id,
-      details: { conversations: sessions.length },
+      details: { conversations: sessions.length, images: messages.filter((m) => m.image).length },
     });
 
     const body = {
       exportedAt: new Date().toISOString(),
       student: { name: student.name, email: student.email },
-      note: "Web robotu konuşmaların. Ses kayıtları saklanmadığı için yer almaz.",
+      note:
+        "Web robotu konuşmaların. Ses kayıtları saklanmadığı için yer almaz. Gönderdiğin fotoğraflar mesajlarının yanında listelenir; her birini 'indir' bağlantısıyla (oturumun açıkken) indirebilirsin. Fotoğraflar, kaydedilirken konum ve kamera bilgilerinden arındırılmış hâlleridir.",
       conversations: sessions.map((s) => ({
         startedAt: s.createdAt.toISOString(),
         classroom: s.classroomName,
@@ -73,7 +83,21 @@ export async function GET(request: Request) {
         persona: s.personaConfig ? `${(s.personaConfig as PersonaConfig).character.name} (sürüm ${s.personaVersion})` : "Varsayılan robot",
         messages: messages
           .filter((m) => m.sessionId === s.id)
-          .map((m) => ({ from: m.role === "user" ? "ben" : "robot", text: m.content, inputMode: m.inputMode, at: m.createdAt.toISOString() })),
+          .map((m) => ({
+            from: m.role === "user" ? "ben" : "robot",
+            text: m.content,
+            inputMode: m.inputMode,
+            at: m.createdAt.toISOString(),
+            photo: m.image
+              ? {
+                  download: `/api/ogrenci/verilerim/gorseller/${m.image.id}`,
+                  contentType: m.image.contentType,
+                  bytes: m.image.byteSize,
+                  width: m.image.width,
+                  height: m.image.height,
+                }
+              : null,
+          })),
       })),
     };
     return new Response(JSON.stringify(body, null, 2), {

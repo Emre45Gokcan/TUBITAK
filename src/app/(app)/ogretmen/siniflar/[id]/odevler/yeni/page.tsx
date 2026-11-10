@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { assignmentFormDefaults } from "@/lib/assignment";
 import { createAssignmentAction } from "@/server/actions/assignments";
+import { personalizationAllowed } from "@/server/assessments/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { listAssignableVersions } from "@/server/queries/assignments";
 import { getManagedClassroom } from "@/server/queries/classrooms";
@@ -43,6 +44,7 @@ async function NewAssignment({ params }: Pick<PageProps<"/ogretmen/siniflar/[id]
           submitLabel="Taslak olarak kaydet"
           cancelHref={back}
           imagesAvailable={studentImagesEnabled()}
+          personalization={{ gate: personalizationAllowed(), classEnabled: classroom.personalizationEnabled }}
         />
       ) : (
         <p className="text-sm text-muted-foreground">Arşivlenmiş bir sınıfa ödev eklenemez.</p>

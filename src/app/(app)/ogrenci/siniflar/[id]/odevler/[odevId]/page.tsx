@@ -1,4 +1,4 @@
-import { LifeBuoyIcon, ShieldCheckIcon } from "lucide-react";
+import { LifeBuoyIcon, ShieldCheckIcon, SparklesIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -89,6 +89,17 @@ async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[
               Kişisel bilgilerini paylaşma. Yapay zekâ hata yapabilir; önemli bilgileri öğretmeninle doğrula.
             </AlertDescription>
           </Alert>
+          {a.personalizationActive && (
+            <Alert data-testid="personalization-notice">
+              <SparklesIcon />
+              <AlertDescription>
+                Öğretmenin bu ödevde, robotun sana daha uygun açıklama yapabilmesi için bu dersteki kayıtlı ölçme
+                sonuçlarının kullanılmasına izin verdi. Robota adın ve puanların gönderilmez; yalnızca konu, tarih ve sonuç
+                aralığı (ör. %60-79) gider. Bu bir not ya da değerlendirme değildir. Sonuçlarını Verilerim sayfasında
+                görebilirsin.
+              </AlertDescription>
+            </Alert>
+          )}
           <CompanionChat
             mode="student"
             classroomId={a.classroom.id}

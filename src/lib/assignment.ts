@@ -11,6 +11,7 @@ import {
   RESPONSE_LENGTHS,
   SUBJECTS,
 } from "@/lib/persona";
+import { PERSONALIZATION_MODES, type PersonalizationMode } from "@/lib/assessment";
 import { paragraph, singleLine } from "@/lib/text-fields";
 
 export const ASSIGNMENT_MAX_INSTRUCTIONS = 3000;
@@ -36,6 +37,7 @@ export const ASSIGNMENT_FORM_FIELDS = [
   "answerPolicy",
   "responseLength",
   "imagesEnabled",
+  "personalization",
 ] as const;
 
 export const ASSIGNMENT_FIELD_LABELS: Record<(typeof ASSIGNMENT_FORM_FIELDS)[number], string> = {
@@ -51,6 +53,7 @@ export const ASSIGNMENT_FIELD_LABELS: Record<(typeof ASSIGNMENT_FORM_FIELDS)[num
   answerPolicy: "Cevap açıklama politikası",
   responseLength: "Yanıt uzunluğu",
   imagesEnabled: "Fotoğraf gönderme",
+  personalization: "Ölçme sonuçlarıyla kişiselleştirme",
 };
 
 // Turkey has used UTC+3 all year since 2016; <input type="datetime-local"> has no zone.
@@ -100,6 +103,7 @@ export const assignmentFormSchema = z
     responseLength: z.preprocess(emptyToNull, z.enum(RESPONSE_LENGTHS).nullable()),
     /** Checkbox: "on" when ticked, missing (empty) otherwise. */
     imagesEnabled: z.string().optional().transform((value) => value === "on"),
+    personalization: z.preprocess((value) => (value === "" || value === undefined ? "off" : value), z.enum(PERSONALIZATION_MODES)),
   })
   .transform(({ hintLimit, answerPolicy, responseLength, ...rest }) => ({
     ...rest,
@@ -148,6 +152,7 @@ type Comparable = {
   personaVersionId: string;
   policy: AssignmentPolicy;
   imagesEnabled: boolean;
+  personalization: PersonalizationMode;
 };
 
 /** Editor fields whose values differ (names only; the audit log adds persona and policy values). */
@@ -165,6 +170,7 @@ export function changedAssignmentFields(before: Comparable, after: Comparable): 
     answerPolicy: a.policy.answerPolicy ?? "",
     responseLength: a.policy.responseLength ?? "",
     imagesEnabled: a.imagesEnabled ? "on" : "",
+    personalization: a.personalization,
   });
   const x = flat(before);
   const y = flat(after);
@@ -187,6 +193,7 @@ export function assignmentFormDefaults(existing: Comparable | null, firstVersion
       answerPolicy: "",
       responseLength: "",
       imagesEnabled: "",
+      personalization: "off",
     };
   }
   return {
@@ -202,6 +209,7 @@ export function assignmentFormDefaults(existing: Comparable | null, firstVersion
     answerPolicy: existing.policy.answerPolicy ?? "",
     responseLength: existing.policy.responseLength ?? "",
     imagesEnabled: existing.imagesEnabled ? "on" : "",
+    personalization: existing.personalization,
   };
 }
 

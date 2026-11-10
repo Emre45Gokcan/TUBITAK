@@ -1,4 +1,4 @@
-import { PencilIcon, TriangleAlertIcon } from "lucide-react";
+import { PencilIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -6,14 +6,17 @@ import { ActionButton } from "@/components/action-button";
 import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { AssignmentStatusBadge } from "@/components/assignment-status";
+import { NativeSelect } from "@/components/forms/native-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ASSIGNMENT_FIELD_LABELS, helpSummary } from "@/lib/assignment";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { ANSWER_POLICY_LABELS, RESPONSE_LENGTH_LABELS, SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import { publishAssignmentAction, setAssignmentArchivedAction } from "@/server/actions/assignments";
+import { assessmentsEnabled } from "@/server/assessments/config";
 import { studentImagesEnabled } from "@/server/images/config";
+import { getPersonalizationPreview } from "@/server/queries/assessments";
 import { getTeacherAssignment } from "@/server/queries/assignments";
 
 export const metadata: Metadata = { title: "Ödev" };
@@ -38,21 +41,25 @@ function describeEvent(action: string, details: Record<string, unknown>): string
   }
 }
 
-export default function AssignmentPage({ params }: PageProps<"/ogretmen/siniflar/[id]/odevler/[odevId]">) {
+export default function AssignmentPage({ params, searchParams }: PageProps<"/ogretmen/siniflar/[id]/odevler/[odevId]">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <AssignmentDetail params={params} />
+      <AssignmentDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function AssignmentDetail({ params }: Pick<PageProps<"/ogretmen/siniflar/[id]/odevler/[odevId]">, "params">) {
+async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/siniflar/[id]/odevler/[odevId]">) {
   const { id, odevId } = await params;
+  const { ogrenci } = await searchParams;
   const data = await getTeacherAssignment(id, odevId);
   const { assignment: a, classroom, status, effective } = data;
   const base = `/ogretmen/siniflar/${classroom.id}/odevler/${a.id}`;
   const fields = { assignmentId: a.id };
   const archived = status === "archived";
+  const personalization = assessmentsEnabled()
+    ? await getPersonalizationPreview(classroom.id, a, typeof ogrenci === "string" ? ogrenci : undefined)
+    : null;
 
   return (
     <div className="grid gap-6">
@@ -185,6 +192,67 @@ async function AssignmentDetail({ params }: Pick<PageProps<"/ogretmen/siniflar/[
           </p>
         </CardContent>
       </Card>
+
+      {personalization && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <SparklesIcon className="size-4" aria-hidden />
+              Ölçme sonuçlarıyla kişiselleştirme
+            </CardTitle>
+            <CardDescription data-testid="assignment-personalization">
+              {a.personalization === "off"
+                ? "Kapalı: robot bu ödevde ölçme sonucu almaz."
+                : personalization.gate && personalization.classEnabled
+                  ? "Açık: her öğrencinin bu ödevin ders ve konusundaki en fazla 5 son sonucu, konu, tarih ve sonuç aralığı olarak personaya eklenir. Önizleme sohbetinde uygulanmaz."
+                  : `Ödevde açık ama etkili değil: ${personalization.gate ? "sınıfın kişiselleştirme ayarı kapalı" : "platform düzeyinde kapalı"}.`}
+            </CardDescription>
+          </CardHeader>
+          {a.personalization === "topic" && (
+            <CardContent className="grid gap-3 text-sm">
+              <form className="flex flex-wrap items-end gap-2" method="get">
+                {/* Wrapping label (no id): an earlier copy of this page may stay mounted, hidden. */}
+                <label className="grid gap-1.5 text-sm font-medium">
+                  Bir öğrenci için neyin gönderileceğini görün
+                  <NativeSelect name="ogrenci" defaultValue={personalization.student?.id ?? ""} className="min-w-56 font-normal">
+                    <option value="">Öğrenci seçin</option>
+                    {personalization.students.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+                <Button type="submit" variant="outline" size="sm">
+                  Göster
+                </Button>
+              </form>
+              {personalization.student && personalization.preview && (
+                <div className="grid gap-2 rounded-lg border p-3" data-testid="personalization-preview">
+                  <strong>{personalization.student.name}</strong>
+                  {personalization.preview.context ? (
+                    <>
+                      <p className="text-xs text-muted-foreground">Personaya eklenecek metin (ad ve puan içermez):</p>
+                      <pre className="whitespace-pre-wrap rounded-md bg-muted p-2 font-sans text-xs">{personalization.preview.context}</pre>
+                      <p className="text-xs text-muted-foreground">Neden: bu sonuçlar ödevin dersi ve konusuyla eşleşiyor.</p>
+                      <ul className="grid gap-1 text-xs">
+                        {personalization.preview.evidence.map((e) => (
+                          <li key={e.id}>
+                            {formatDate(e.date)} · {e.title} · {e.topic} · {e.score.toLocaleString("tr-TR")}/
+                            {e.maxScore.toLocaleString("tr-TR")}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : (
+                    <p className="text-muted-foreground">Bu öğrencinin eşleşen sonucu yok; robota bağlam gönderilmez.</p>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          )}
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

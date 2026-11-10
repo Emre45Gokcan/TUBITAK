@@ -64,6 +64,13 @@
       "when": 1793875659586,
       "tag": "0008_student_images",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794334485665,
+      "tag": "0009_assessments_personalization",
+      "breakpoints": true
     }
   ]
 }

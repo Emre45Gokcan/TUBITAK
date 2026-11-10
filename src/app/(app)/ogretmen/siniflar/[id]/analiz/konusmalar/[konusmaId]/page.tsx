@@ -93,6 +93,12 @@ async function Transcript({ params }: Pick<Params, "params">) {
               />
             )}
             {m.content && <span className="whitespace-pre-line break-words">{m.content}</span>}
+            {m.personalization && (
+              <details className="text-xs text-muted-foreground" data-testid="personalization-decision">
+                <summary className="cursor-pointer">Bu yanıt ölçme sonuçlarıyla kişiselleştirildi; gönderilen bağlam</summary>
+                <pre className="mt-1 whitespace-pre-wrap rounded-md bg-muted p-2 font-sans">{m.personalization}</pre>
+              </details>
+            )}
             {m.role === "assistant" && <ReviewForm messageId={m.id} current={m.review} />}
           </li>
         ))}

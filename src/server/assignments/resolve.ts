@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { assignment, classroom, personaVersion } from "@/db/schema";
+import type { PersonalizationMode } from "@/lib/assessment";
 import { assignmentPolicySchema } from "@/lib/assignment";
 import { type PersonaAvatar, personaConfigSchema } from "@/lib/persona";
 import { uuidSchema } from "@/lib/validation";
@@ -19,6 +20,8 @@ export type ResolvedAssignment = {
   avatar: PersonaAvatar;
   /** The teacher allows photos in this assignment (the platform gate is checked separately). */
   imagesEnabled: boolean;
+  /** Assignment and class settings for results-based help (the platform gate is checked separately). */
+  personalization: { mode: PersonalizationMode; classEnabled: boolean; subject: string; topic: string };
   turnConfig: TurnConfig;
 };
 
@@ -55,6 +58,8 @@ export async function resolveAssignmentForTalk(access: CompanionAccess, assignme
       revision: assignment.revision,
       personaVersionId: assignment.personaVersionId,
       imagesEnabled: assignment.imagesEnabled,
+      personalization: assignment.personalization,
+      classPersonalization: classroom.personalizationEnabled,
       config: personaVersion.config,
     })
     .from(assignment)
@@ -74,6 +79,12 @@ export async function resolveAssignmentForTalk(access: CompanionAccess, assignme
     personaLabel: config.data.character.name,
     avatar: config.data.character.avatar,
     imagesEnabled: row.imagesEnabled,
+    personalization: {
+      mode: row.personalization,
+      classEnabled: row.classPersonalization,
+      subject: row.subject,
+      topic: row.topic,
+    },
     turnConfig: assignmentTurnConfig(config.data, { ...row, policy: policy.data }),
   };
 }

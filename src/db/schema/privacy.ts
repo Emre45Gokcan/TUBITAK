@@ -1,5 +1,5 @@
 // Phase 4: teacher reviews of AI replies and student deletion requests.
-import { index, integer, pgEnum, pgTable, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 import { classroom } from "./classes";
 import { learningMessage } from "./companion";
@@ -55,6 +55,9 @@ export const deletionRequest = pgTable(
     /** Admin's reason when rejecting (no student content). */
     resolution: varchar("resolution", { length: 300 }),
     deletedSessions: integer("deleted_sessions"),
+    /** The student also asked for their assessment results to be deleted (the admin decides). */
+    includeAssessments: boolean("include_assessments").default(false).notNull(),
+    deletedAssessments: integer("deleted_assessments"),
   },
   (table) => [index("deletion_request_status_idx").on(table.status, table.createdAt)],
 );

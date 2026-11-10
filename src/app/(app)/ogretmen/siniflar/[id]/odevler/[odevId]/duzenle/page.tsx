@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { assignmentFormDefaults } from "@/lib/assignment";
 import { updateAssignmentAction } from "@/server/actions/assignments";
+import { personalizationAllowed } from "@/server/assessments/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { getTeacherAssignment, listAssignableVersions } from "@/server/queries/assignments";
 import { AssignmentForm } from "../../assignment-form";
@@ -49,6 +50,7 @@ async function EditAssignment({ params }: Pick<PageProps<"/ogretmen/siniflar/[id
           submitLabel="Kaydet"
           cancelHref={back}
           imagesAvailable={studentImagesEnabled()}
+          personalization={{ gate: personalizationAllowed(), classEnabled: classroom.personalizationEnabled }}
         />
       )}
     </div>

@@ -124,6 +124,14 @@ describe("changedAssignmentFields and defaults", () => {
     expect(assignmentFormDefaults(after).imagesEnabled).toBe("on");
   });
 
+  it("results-based personalization is off unless chosen, and a change is detected", () => {
+    expect(before.personalization).toBe("off");
+    const after = assignmentFormSchema.parse({ ...valid, personalization: "topic" });
+    expect(changedAssignmentFields(before, after)).toEqual(["personalization"]);
+    expect(assignmentFormDefaults(after).personalization).toBe("topic");
+    expect(() => assignmentFormSchema.parse({ ...valid, personalization: "everything" })).toThrow();
+  });
+
   it("editor defaults parse back to the same assignment", () => {
     expect(assignmentFormSchema.parse(assignmentFormDefaults(before))).toEqual(before);
     expect(assignmentFormDefaults(null, VERSION)).toMatchObject({ personaVersionId: VERSION, gradeLevel: "9", hintLimit: "" });

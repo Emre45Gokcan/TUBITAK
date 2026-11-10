@@ -9,19 +9,30 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { type ActionState, initialActionState } from "@/lib/action-state";
+import { MAX_ASSESSMENT_RETENTION_DAYS, MIN_ASSESSMENT_RETENTION_DAYS } from "@/lib/assessment";
 import { MAX_RETENTION_DAYS, MIN_RETENTION_DAYS } from "@/lib/privacy";
 import { updateClassroomPrivacyAction } from "@/server/actions/privacy";
 
-/** Admin-only: transcript access for the class's teacher, and how long conversations are kept. */
+/**
+ * Admin-only: transcript access for the class's teacher, how long conversations are kept, and
+ * (separately) how long assessment results are kept.
+ */
 export function ClassroomPrivacyForm({
   classroomId,
   defaults,
   defaultRetentionDays,
+  defaultAssessmentRetentionDays,
   gateOpen,
 }: {
   classroomId: string;
-  defaults: { transcriptAccess: boolean; transcriptAccessBasis: string | null; retentionDays: number | null };
+  defaults: {
+    transcriptAccess: boolean;
+    transcriptAccessBasis: string | null;
+    retentionDays: number | null;
+    assessmentRetentionDays: number | null;
+  };
   defaultRetentionDays: number;
+  defaultAssessmentRetentionDays: number;
   gateOpen: boolean;
 }) {
   const [state, formAction] = useActionState(async (prev: ActionState, formData: FormData) => {
@@ -59,7 +70,7 @@ export function ClassroomPrivacyForm({
         <FieldError id={`${uid}basis-error`} errors={e.transcriptAccessBasis} />
       </div>
       <div className="grid max-w-xs gap-1.5">
-        <Label htmlFor={`${uid}days`}>Saklama süresi (gün)</Label>
+        <Label htmlFor={`${uid}days`}>Konuşmaların saklama süresi (gün)</Label>
         <Input
           id={`${uid}days`}
           name="retentionDays"
@@ -74,6 +85,24 @@ export function ClassroomPrivacyForm({
           Boş bırakılırsa platform varsayılanı ({defaultRetentionDays} gün; geçici geliştirme değeri) kullanılır.
         </p>
         <FieldError id={`${uid}days-error`} errors={e.retentionDays} />
+      </div>
+      <div className="grid max-w-xs gap-1.5">
+        <Label htmlFor={`${uid}assessmentDays`}>Ölçme sonuçlarının saklama süresi (gün)</Label>
+        <Input
+          id={`${uid}assessmentDays`}
+          name="assessmentRetentionDays"
+          type="number"
+          min={MIN_ASSESSMENT_RETENTION_DAYS}
+          max={MAX_ASSESSMENT_RETENTION_DAYS}
+          placeholder={`Varsayılan: ${defaultAssessmentRetentionDays}`}
+          defaultValue={state.values?.assessmentRetentionDays ?? defaults.assessmentRetentionDays ?? ""}
+          aria-invalid={e.assessmentRetentionDays ? true : undefined}
+        />
+        <p className="text-xs text-muted-foreground">
+          Ölçme tarihinden itibaren sayılır; konuşma saklama süresinden bağımsızdır. Boş bırakılırsa platform
+          varsayılanı ({defaultAssessmentRetentionDays} gün; geçici geliştirme değeri) kullanılır.
+        </p>
+        <FieldError id={`${uid}assessmentDays-error`} errors={e.assessmentRetentionDays} />
       </div>
       <div>
         <SubmitButton size="sm">Kaydet</SubmitButton>

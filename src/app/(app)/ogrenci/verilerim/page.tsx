@@ -7,8 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { formatBytes } from "@/lib/image-format";
+import { SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import { getMyDataOverview } from "@/server/queries/privacy";
 import { DeletionRequestForm } from "./deletion-form";
 
@@ -31,7 +32,7 @@ export default function MyDataPage() {
 }
 
 async function MyData() {
-  const { classes, images, imagesShownLimit, requests, pending } = await getMyDataOverview();
+  const { classes, images, imagesShownLimit, assessments, deletionScopes, requests, pending } = await getMyDataOverview();
   const totalImages = classes.reduce((sum, c) => sum + c.images, 0);
   return (
     <>
@@ -117,19 +118,61 @@ async function MyData() {
         </Card>
       )}
 
+      {assessments.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Ölçme sonuçların</CardTitle>
+            <CardDescription>
+              Öğretmenlerinin aktardığı sınav ve ölçme sonuçları. Yalnızca sen ve o sınıfın öğretmeni görebilir. Bir sonuç o
+              ölçmedeki performansındır, kalıcı düzeyin değildir. Bir sonuç yanlışsa öğretmeninden düzeltmesini iste.
+              Sonuçlar konuşmalardan ayrı, okulun belirlediği süre boyunca saklanır.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <Table data-testid="my-assessments">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Sınıf</TableHead>
+                  <TableHead>Tarih</TableHead>
+                  <TableHead>Ölçme</TableHead>
+                  <TableHead>Ders · Konu</TableHead>
+                  <TableHead className="text-right">Puan</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {assessments.map((a) => (
+                  <TableRow key={a.id}>
+                    <TableCell>{a.classroomName}</TableCell>
+                    <TableCell>{formatDate(a.date)}</TableCell>
+                    <TableCell>{a.title}</TableCell>
+                    <TableCell>
+                      {SUBJECT_LABELS[a.subject as Subject] ?? a.subject} · {a.topic}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {a.score.toLocaleString("tr-TR")}/{a.maxScore.toLocaleString("tr-TR")}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Silme talebi</CardTitle>
           <CardDescription>
-            Konuşmalarının saklama süresinden önce silinmesini isteyebilirsin. Talebini okul yöneticisi inceler;
-            tamamlanınca konuşmalar ve onlara bağlı tüm veriler (fotoğraflar dahil) silinir.
+            Konuşmalarının saklama süresinden önce silinmesini isteyebilirsin; istersen ölçme sonuçlarını da ekleyebilirsin.
+            Talebini okul yöneticisi inceler; tamamlanınca seçtiğin veriler ve onlara bağlı her şey (fotoğraflar dahil)
+            silinir.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           {pending ? (
             <p className="text-sm">Bekleyen bir talebin var. Sonuçlanınca yeni talep oluşturabilirsin.</p>
           ) : (
-            <DeletionRequestForm classes={classes.map((c) => ({ id: c.classroomId, name: c.classroomName }))} />
+            <DeletionRequestForm classes={deletionScopes} hasAssessments={assessments.length > 0} />
           )}
           {requests.length > 0 && (
             <ul className="grid gap-2 text-sm" data-testid="my-requests">
@@ -138,7 +181,12 @@ async function MyData() {
                   <Badge variant={r.status === "pending" ? "secondary" : "outline"}>{STATUS[r.status]}</Badge>
                   <span>{r.classroomName ? `Yalnızca: ${r.classroomName}` : "Tüm sınıflar"}</span>
                   <span className="text-xs text-muted-foreground">{formatDateTime(r.createdAt)}</span>
-                  {r.status === "completed" && <span className="text-xs">({r.deletedSessions} konuşma silindi)</span>}
+                  {r.status === "completed" && (
+                    <span className="text-xs">
+                      ({r.deletedSessions} konuşma
+                      {r.deletedAssessments !== null && `, ${r.deletedAssessments} ölçme sonucu`} silindi)
+                    </span>
+                  )}
                   {r.status === "rejected" && r.resolution && <span className="text-xs">Gerekçe: {r.resolution}</span>}
                 </li>
               ))}

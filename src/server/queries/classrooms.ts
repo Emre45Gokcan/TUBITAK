@@ -56,6 +56,8 @@ export async function getManagedClassroom(id: string) {
       transcriptAccess: classroom.transcriptAccess,
       transcriptAccessBasis: classroom.transcriptAccessBasis,
       retentionDays: classroom.retentionDays,
+      assessmentRetentionDays: classroom.assessmentRetentionDays,
+      personalizationEnabled: classroom.personalizationEnabled,
       archivedAt: classroom.archivedAt,
       createdAt: classroom.createdAt,
       teacherId: classroom.teacherId,

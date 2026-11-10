@@ -7,6 +7,8 @@ import { WEB_ROBOT_CONFIG } from "@/server/companion/config";
 import { companionTalk } from "@/server/companion/talk";
 import { studentImagesEnabled } from "@/server/images/config";
 import { processImageUpload } from "@/server/images/process";
+import { withPersonalization } from "@/server/personalization/context";
+import { resolvePersonalization } from "@/server/personalization/resolve";
 import { resolvePreviewPersona } from "@/server/personas/resolve";
 import { scheduleRetentionCleanup } from "@/server/privacy/retention";
 import { RobotApiError, robotErrorResponse, robotJson } from "@/server/robot/api";
@@ -103,8 +105,18 @@ export async function POST(request: Request) {
     if (imageFile) await requireCompanionImageRateLimit(access);
     // Judged by its contents (not its name or type), re-encoded without metadata.
     const image = imageFile ? await processImageUpload(new Uint8Array(await imageFile.arrayBuffer())) : null;
+    // Results-based help: only a student's own turn, only where class and assignment opted in.
+    const personalization =
+      assigned && access.purpose === "student"
+        ? await resolvePersonalization(user.id, access.classroom.id, assigned.personalization)
+        : null;
     // Retention cleanup rides on normal traffic (at most hourly, after the response).
     scheduleRetentionCleanup();
+    const config = assigned
+      ? personalization
+        ? withPersonalization(assigned.turnConfig, personalization.context)
+        : assigned.turnConfig
+      : (chosen?.turnConfig ?? WEB_ROBOT_CONFIG);
 
     const result = await companionTalk(
       access,
@@ -117,8 +129,9 @@ export async function POST(request: Request) {
           ? { id: assigned.id, revision: assigned.revision, personaVersionId: assigned.personaVersionId }
           : undefined,
         image,
+        personalization,
       },
-      assigned?.turnConfig ?? chosen?.turnConfig ?? WEB_ROBOT_CONFIG,
+      config,
     );
     return robotJson({
       success: true,
@@ -133,6 +146,8 @@ export async function POST(request: Request) {
       audioUrl: result.audio ? `/api/companion/audio/${result.audio.id}` : null,
       audioExpiresAt: result.audio?.expiresAt.toISOString() ?? null,
       imageUrl: result.imageId ? `/api/companion/images/${result.imageId}` : null,
+      // True only when a reply was generated with the context (not for an unheard recording).
+      personalized: Boolean(personalization && (result.transcript || image)),
     });
   } catch (error) {
     return robotErrorResponse(error);

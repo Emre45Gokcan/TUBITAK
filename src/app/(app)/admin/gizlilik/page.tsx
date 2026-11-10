@@ -42,7 +42,7 @@ async function Privacy({ searchParams }: Pick<PageProps<"/admin/gizlilik">, "sea
           <CardTitle>Saklama ve otomatik temizlik</CardTitle>
           <CardDescription>
             Varsayılan: web robotu konuşmaları son mesajdan {status.defaultDays} gün, fiziksel robot geçmişi{" "}
-            {status.robotDays} gün. Bu değerler geçici geliştirme varsayılanlarıdır, yasal süre değildir; okulla
+            {status.robotDays} gün, ölçme sonuçları ölçme tarihinden {status.assessmentDays} gün (konuşmalardan ayrı). Bu değerler geçici geliştirme varsayılanlarıdır, yasal süre değildir; okulla
             belirlenmelidir. Sınıf bazında süre, sınıf sayfasından değiştirilir. Temizlik web robotu kullanılırken en
             fazla saatte bir kendiliğinden çalışır.
           </CardDescription>
@@ -111,7 +111,15 @@ async function Privacy({ searchParams }: Pick<PageProps<"/admin/gizlilik">, "sea
                       <TableCell>{r.scoped ? (r.classroomName ?? "Silinmiş sınıf") : "Tüm sınıflar"}</TableCell>
                       <TableCell>
                         <Badge variant={r.status === "pending" ? "secondary" : "outline"}>{STATUS[r.status]}</Badge>
-                        {r.status === "completed" && <span className="ml-2 text-xs">{r.deletedSessions} konuşma</span>}
+                        {r.status === "completed" && (
+                          <span className="ml-2 text-xs">
+                            {r.deletedSessions} konuşma
+                            {r.deletedAssessments !== null && `, ${r.deletedAssessments} ölçme sonucu`}
+                          </span>
+                        )}
+                        {r.status === "pending" && r.includeAssessments && (
+                          <span className="ml-2 text-xs">ölçme sonuçları dahil</span>
+                        )}
                       </TableCell>
                       <TableCell>{formatDateTime(r.createdAt)}</TableCell>
                       <TableCell className="text-right">

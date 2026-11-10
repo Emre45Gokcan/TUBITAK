@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageIcon, InfoIcon } from "lucide-react";
+import { ImageIcon, InfoIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useId } from "react";
 import { Field, FieldError } from "@/components/forms/field";
@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { type ActionState, initialActionState } from "@/lib/action-state";
+import { PERSONALIZATION_LABELS, PERSONALIZATION_MODES } from "@/lib/assessment";
 import { ASSIGNMENT_MAX_INSTRUCTIONS } from "@/lib/assignment";
 import {
   ANSWER_POLICIES,
@@ -34,6 +35,8 @@ type Props = {
   cancelHref: string;
   /** Photo uploads are switched on for this environment (platform gate and storage). */
   imagesAvailable: boolean;
+  /** Results-based help: allowed on this platform, and switched on for the class. */
+  personalization: { gate: boolean; classEnabled: boolean };
 };
 
 type FieldProps = { id: string; name: string; label: string; value: string; errors?: string[] };
@@ -86,7 +89,7 @@ function Select({ id, name, label, value, errors, options }: FieldProps & { opti
 }
 
 /** Assignment editor: what the students work on, which persona version helps, and the help rules. */
-export function AssignmentForm({ action, defaults, versions, submitLabel, cancelHref, imagesAvailable }: Props) {
+export function AssignmentForm({ action, defaults, versions, submitLabel, cancelHref, imagesAvailable, personalization }: Props) {
   const [state, formAction] = useActionState(action, initialActionState);
   // Unique ids: an earlier form can stay mounted (hidden) after navigation.
   const uid = useId();
@@ -205,6 +208,38 @@ export function AssignmentForm({ action, defaults, versions, submitLabel, cancel
             <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
               <ImageIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               Fotoğraf yükleme bu ortamda henüz açılmadı; ayar kaydedilir ama öğrenciler fotoğraf gönderemez.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <SparklesIcon className="size-4" aria-hidden />
+            4. Ölçme sonuçlarıyla kişiselleştirme
+          </CardTitle>
+          <CardDescription>
+            Açıkken robot, yazışan öğrencinin bu ödevin dersindeki (ve konu girdiyseniz o konudaki) en fazla 5 son
+            sonucunu yalnızca konu, tarih ve sonuç aralığı olarak alır; açıklamanın düzeyini buna göre seçer, seçtiğiniz
+            öğretim yöntemine ve yardım kurallarına uyar. Ad, puan ve başka öğrencilerin sonuçları gönderilmez. Öğrenciler
+            ödev sayfasında bilgilendirilir.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          <div className="max-w-md">
+            <Select
+              {...field("personalization")}
+              label="Kişiselleştirme"
+              options={PERSONALIZATION_MODES.map((m) => ({ value: m, label: PERSONALIZATION_LABELS[m] }))}
+            />
+          </div>
+          {(!personalization.gate || !personalization.classEnabled) && (
+            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              {!personalization.gate
+                ? "Bu ortamda platform düzeyinde kapalı; ayar kaydedilir ama robota sonuç gönderilmez."
+                : "Sınıfın kişiselleştirme ayarı kapalı (Ölçme sonuçları sayfası); açılana kadar bu ödevde de kullanılmaz."}
             </p>
           )}
         </CardContent>

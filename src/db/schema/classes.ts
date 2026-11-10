@@ -36,6 +36,13 @@ export const classroom = pgTable(
     transcriptAccessBasis: varchar("transcript_access_basis", { length: 300 }),
     /** Days conversations are kept after their last message; null uses the platform default. */
     retentionDays: smallint("retention_days"),
+    /**
+     * Assessment results may shape the AI's help in this class's assignments (each assignment opts
+     * in as well). Teacher switch, off by default; the platform gate PERSONALIZATION_ENABLED applies.
+     */
+    personalizationEnabled: boolean("personalization_enabled").default(false).notNull(),
+    /** Days assessment results are kept after their assessment date; null uses ASSESSMENT_RETENTION_DAYS. */
+    assessmentRetentionDays: smallint("assessment_retention_days"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })

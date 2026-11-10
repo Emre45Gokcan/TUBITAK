@@ -82,7 +82,7 @@ src/
     (app)/                    signed-in area with header
       panel/                  role-based redirect
       admin/                  overview + pending teachers, kullanicilar, siniflar, robotlar
-      ogretmen/               my classes, siniflar/yeni, siniflar/[id], siniflar/[id]/duzenle, siniflar/[id]/robot, siniflar/[id]/odevler/, personalar/
+      ogretmen/               my classes, siniflar/yeni, siniflar/[id], siniflar/[id]/duzenle, siniflar/[id]/robot, siniflar/[id]/odevler/, siniflar/[id]/olcme/ (results), personalar/
       ogrenci/                join with code, my classes, siniflar/[id], siniflar/[id]/odevler/[odevId], robot (web robot: robot/, siniflar/[id]/robot)
       hesap/                  name, password, sign out
     api/auth/[...all]/        Better Auth handler (email links land here)
@@ -100,6 +100,8 @@ src/
     personas/                 persona prompt (safety layering) and preview resolution
     assignments/              assignment prompt (policy overrides) and server-side resolution for chat
     images/                   student photos: validation and clean-up (sharp), private storage, access, deletion queue
+    assessments/              result import: bounded .xlsx/.csv reading, row checks, rule-based insights, gates
+    personalization/          minimal results context for assignment personas, and its resolution per turn
     audit.ts                  append-only audit events
 scripts/                      local-db.ts, seed.ts
 tests/                        db/ (Vitest + local Postgres), e2e/ (Playwright)
@@ -271,11 +273,93 @@ Students can send **one photo per message** (a homework problem, a diagram, a gr
 - **Orphan sweep (daily):** stored objects older than 24 h that have neither a photo row nor a queue row are queued too. Only keys of the image pattern are ever touched.
 - The retention audit event now also counts deleted photo records (`studentImages`), and the deletion-request audit counts `deletedImages`.
 
+## Assessment results and personalization (Phase 6)
+
+### Importing results
+
+Teachers import assessment results for **their own class only**, from the class page: *Ölçme sonuçları* → `/ogretmen/siniflar/[id]/olcme`. The class always comes from that page, never from the file.
+
+- **Template:** `.xlsx` or UTF-8 `.csv` (`/api/ogretmen/siniflar/[id]/olcme/sablon`). It has the columns `student_id, student_name, assessment_title, subject, topic, score, max_score, assessment_date` and one row per enrolled student.
+- **Matching:** students are matched **only** by `student_id` (the platform user id), never by name. `student_name` is only a cross-check: if it doesn't fit the id, the row gets a warning that rows may have shifted.
+- **Reading files safely** (`src/server/assessments/spreadsheet.ts`):
+  - `.xlsx` is read with fflate and a small, bounded XML reader. Only the first sheet's cell values are read;
+  - formula cells are refused and never evaluated;
+  - macro-enabled workbooks (`.xlsm`, VBA parts, macro content types) and old `.xls`/`.xlsb` are refused;
+  - document type declarations are refused, so no XML entities are expanded;
+  - limits: 512 KB per file, a cap on each part's declared uncompressed size and on the total (zip bombs), 2,000 rows, 30 columns, 500 characters per cell;
+  - parts that are cut short are refused, so no rows can go missing silently;
+  - CSV must be UTF-8, separated by commas or semicolons; its cells are always text.
+- **Row checks** (`src/server/assessments/validate.ts`):
+  - required columns are present;
+  - the student is currently enrolled; ids from other classes get the same error as unknown ids;
+  - the subject is a known one (name or code);
+  - title and topic are not empty and not too long;
+  - 0 ≤ score ≤ max score ≤ 10,000, with at most 2 decimals;
+  - the date is real (YYYY-MM-DD, DD.MM.YYYY or an Excel date), not in the future, and not already outside assessment retention;
+  - identical repeated rows are imported once; repeated rows with different scores are both refused.
+- **Preview first.** Uploading only creates a preview. It shows rows to add, rows already recorded, conflicts, errors (by row and column), duplicates and warnings. Nothing is saved until the teacher confirms in a dialog; previews expire after 2 hours. The file itself is never stored: the preview keeps only the checked rows until it is confirmed, cancelled or expired.
+- **No silent overwrites, safe repeats.**
+  - each result is unique per class, student and assessment (subject + topic + title + date);
+  - confirming inserts only new rows (`on conflict do nothing`) in one transaction, and only for students still enrolled;
+  - an identical row is skipped as already recorded;
+  - a different score for the same assessment is a *conflict*: it is shown and never written. The teacher corrects it instead;
+  - re-uploading the same file (same SHA-256) adds nothing, and the preview says so.
+- **History, corrections and undo:**
+  - *Aktarım geçmişi* lists each upload with its counts;
+  - a completed import can be **reverted**, which deletes exactly the results it added;
+  - single results can be **corrected**: before/after values and a required reason are kept in `assessment_correction`, deleted with the record;
+  - single results can be **deleted**.
+- **Audit:** these events record ids, counts and field names only, never scores, names, topics or reasons: `assessment.import`, `assessment.import_cancel`, `assessment.import_revert`, `assessment.correct`, `assessment.delete`, `classroom.personalization_*` and `classroom.assessment_retention_changed`.
+
+### Teacher dashboard
+
+On the same page:
+
+- **Measured results:** results per subject and topic, with number of results, students, average percentage and spread over four plain ranges (%0-39 … %80-100). The colour ramp is validated for contrast and colour-blindness.
+- **Student profiles** (`/olcme/ogrenci/[id]`): every result in date order, correction history, corrections and deletions.
+- **"Ek destek faydalı olabilecek alanlar":** fixed, documented rules, not AI, and not grades or labels. Every suggestion lists the results it is based on, and a single low result never triggers one.
+  - **student rule:** at least 2 results in a topic, and the latest two both below 50%;
+  - **class rule:** at least 3 students, and their latest results average below 60%.
+
+Only currently enrolled students are shown. Results of students who left stay until assessment retention or a deletion request removes them, but are no longer shown to the class or used.
+
+### Teacher-controlled personalization (default off)
+
+A student's results may shape the AI's help only when **all three** are on:
+
+1. the platform gate `PERSONALIZATION_ENABLED` (closed on Vercel; keep it closed until consent, school authorization and a lawful basis exist);
+2. the class switch on the results page (teacher, audited);
+3. the assignment's setting *Kişiselleştirme* = "use this assignment's subject and topic results" (in the assignment form; audited with the assignment's revision).
+
+When on (`src/server/personalization/`), a student's turn in that assignment adds a short block to the persona instructions. It sits below the platform rules, which still take precedence.
+
+- **What goes in:** at most the 5 most recent results of *that student*, in *that class*, in the assignment's subject (and topic, if the assignment names one). Each is reduced to its topic, date and result range.
+- **What never goes in:** names, ids, assessment titles, exact scores, other students' results, other classes' or subjects' results, or the gradebook.
+- **How the persona may use it:** to choose the level of explanation, following the persona's teaching method and the assignment's help policy. It must not state scores or ranges, grade the student, or call them "weak". A single result is not a permanent level.
+- **Where it never applies:** general chat, teacher previews and other classes' assignments.
+
+Teachers see what goes in:
+
+- the assignment page shows, for a chosen student, the exact text and the results behind it;
+- the student's profile shows it for each personalized assignment;
+- with transcript access, each personalized reply shows the context that was sent.
+
+That context is recorded per reply in `personalization_decision` (the record ids and the exact text). It is deleted with the conversation and never written to the audit log. Students see a notice on the assignment page whenever their results may be used.
+
+### Student access, export, deletion and retention
+
+- **Students** see their own results on *Verilerim*, also from classes they left; the JSON export includes them too. Results of other students are never visible.
+- **Deletion requests** can include assessment results (a checkbox). The admin decides, as results may be school records.
+- **Retention is separate from conversations.** Results are deleted a set number of days after their assessment date: `ASSESSMENT_RETENTION_DAYS`, default 365 (provisional), or the class's own value (admin, 30–1825 days). The 30-day conversation period never applies to them.
+- **Cleanup:** the same cleanup also cancels expired previews and removes old import history.
+- **Platform gate:** import and dashboard are off on Vercel until `ASSESSMENTS_ENABLED=1`.
+
 ## Privacy notes (read before using real student data)
 
 - **Shared memory on the physical robot.** The robot doesn't know who is speaking. With *Konuşma geçmişini sakla* on (the default for new robots), every person who talks to one robot ends up in the same `robot_message` history, and the last 20 messages are sent to Claude in the next person's conversation. One student's words can therefore reach another student's answers, and admins can read the whole history. **Until per-student isolation exists, turn memory off on any robot used by more than one student, and don't run multi-student sessions on a physical robot.** The dashboard shows this warning next to the setting.
 - **Web robot data.** Stored per student and class: the transcript or typed text of each turn and the reply (`learning_session`, `learning_message`), plus photos sent in assignments that allow them (cleaned JPEG in private storage, facts in `student_image`). Not stored: the student's voice, teacher preview photos, or any photo metadata. A photo can still *show* personal data (a name on the page, a face); students are told not to include it, and the AI is told not to repeat it, but nothing detects it automatically. Spoken replies can be fetched for 10 minutes; expired ones are deleted by the next web robot request. Deleting a user or class deletes their conversations (`on delete cascade`).
 - **Phase 4 added** configurable retention with automatic cleanup, student export and deletion requests, admin-gated and audited transcript access, and student notices about who can read conversations. **Still not done:** consent records (parent/student acknowledgement), account deletion and admin-side export for a whole account, the school's retention period and policy texts, and a KVKK review. Retention defaults are provisional. Use synthetic data only until the school has approved the policy and lawful basis.
+- **Assessment results (Phase 6)** are grade data. Teachers import them only for their own class, and only the class's teacher and the student see them. Their retention is separate from conversations; the audit log never holds grades. Personalization sends the AI only topic, date and result range of the student's own matching results, and only where the platform gate, the class and the assignment all allow it. **Keep `PERSONALIZATION_ENABLED` off for real students** until consent records, school authorization and a lawful basis exist. Even then, a result range is still personal data that reaches the AI provider; the school's agreement with the provider has to cover it.
 
 ## Deploying to Vercel
 

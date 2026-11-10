@@ -1,11 +1,12 @@
 import "server-only";
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { companionAudio, learningMessage, learningSession, studentImage } from "@/db/schema";
+import { companionAudio, learningMessage, learningSession, personalizationDecision, studentImage } from "@/db/schema";
 import { COMPANION_MAX_RECORDING_SECONDS } from "@/lib/companion-config";
 import { imageStore } from "@/server/images/config";
 import { attachPendingImage, discardPendingImage, storePendingImage } from "@/server/images/lifecycle";
 import type { ProcessedImage } from "@/server/images/process";
+import type { AppliedPersonalization } from "@/server/personalization/resolve";
 import { RobotApiError } from "@/server/robot/errors";
 import { aiProviders } from "@/server/robot/providers";
 import type { HistoryMessage, Reply } from "@/server/robot/reply-format";
@@ -102,6 +103,11 @@ export async function companionTalk(
     assignment?: SessionAssignment;
     /** A photo already validated and cleaned (processImageUpload), and allowed for this chat. */
     image?: ProcessedImage | null;
+    /**
+     * Student assignment chat only: the results context already in `config`. Recorded with the
+     * reply (which records, exactly what was sent) so the teacher can see why.
+     */
+    personalization?: AppliedPersonalization | null;
   },
   config: TurnConfig = WEB_ROBOT_CONFIG,
   providers: TurnProviders = aiProviders,
@@ -174,6 +180,14 @@ export async function companionTalk(
           .returning({ id: learningMessage.id, role: learningMessage.role });
         const said = rows.find((r) => r.role === "user")!;
         const attached = pendingKey && image ? await attachPendingImage(tx, said.id, pendingKey, image) : null;
+        if (assigned && request.personalization) {
+          await tx.insert(personalizationDecision).values({
+            messageId: rows.find((r) => r.role === "assistant")!.id,
+            assignmentId: assigned.id,
+            recordIds: request.personalization.recordIds,
+            context: request.personalization.context,
+          });
+        }
         return { id, imageId: attached };
       });
       sessionId = saved.id;

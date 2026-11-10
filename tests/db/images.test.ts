@@ -450,7 +450,7 @@ describe("export, retention and deletion", () => {
     });
     expect(body.conversations[0].messages[1].photo).toBeNull();
     const [event] = await db.select().from(auditEvent).where(eq(auditEvent.action, "student_data.export"));
-    expect(event.details).toEqual({ conversations: 1, images: 1 });
+    expect(event.details).toEqual({ conversations: 1, images: 1, assessments: 0 });
   });
 
   it("retention deletes expired conversations' photos and their stored objects", async () => {

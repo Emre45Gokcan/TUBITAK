@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
 import {
+  assessmentRecord,
   assignment,
   auditEvent,
   classroom,
@@ -11,12 +12,14 @@ import {
   learningMessage,
   learningSession,
   personaVersion,
+  personalizationDecision,
   responseReview,
   studentImage,
   user,
 } from "@/db/schema";
 import type { PersonaConfig } from "@/lib/persona";
 import { uuidSchema } from "@/lib/validation";
+import { defaultAssessmentRetentionDays } from "@/server/assessments/config";
 import { recordAudit } from "@/server/audit";
 import { defaultRetentionDays, robotHistoryRetentionDays, transcriptAccessAllowed } from "@/server/privacy/config";
 import { requireRole } from "@/server/session";
@@ -75,9 +78,11 @@ export async function getTranscript(classroomId: string, sessionId: string) {
       inputMode: learningMessage.inputMode,
       createdAt: learningMessage.createdAt,
       imageId: studentImage.id,
+      personalization: personalizationDecision.context,
     })
     .from(learningMessage)
     .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
+    .leftJoin(personalizationDecision, eq(personalizationDecision.messageId, learningMessage.id))
     .where(eq(learningMessage.sessionId, session.id))
     .orderBy(asc(learningMessage.createdAt))
     .limit(MAX_TRANSCRIPT_MESSAGES);
@@ -105,10 +110,13 @@ export async function getTranscript(classroomId: string, sessionId: string) {
   };
 }
 
-/** What the signed-in student has stored: per class, their recent photos, and their deletion requests. */
+/**
+ * What the signed-in student has stored: per class, their recent photos, their assessment results
+ * (any class, also ones they left) and their deletion requests.
+ */
 export async function getMyDataOverview() {
   const student = await requireRole("student");
-  const [perClass, images, requests] = await Promise.all([
+  const [perClass, images, assessments, requests] = await Promise.all([
     db
       .select({
         classroomId: classroom.id,
@@ -146,12 +154,30 @@ export async function getMyDataOverview() {
       .limit(MY_IMAGES_SHOWN),
     db
       .select({
+        id: assessmentRecord.id,
+        classroomId: assessmentRecord.classroomId,
+        classroomName: classroom.name,
+        title: assessmentRecord.title,
+        subject: assessmentRecord.subject,
+        topic: assessmentRecord.topic,
+        score: assessmentRecord.score,
+        maxScore: assessmentRecord.maxScore,
+        date: assessmentRecord.assessmentDate,
+      })
+      .from(assessmentRecord)
+      .innerJoin(classroom, eq(classroom.id, assessmentRecord.classroomId))
+      .where(eq(assessmentRecord.studentId, student.id))
+      .orderBy(asc(classroom.name), desc(assessmentRecord.assessmentDate)),
+    db
+      .select({
         id: deletionRequest.id,
         status: deletionRequest.status,
         createdAt: deletionRequest.createdAt,
         resolvedAt: deletionRequest.resolvedAt,
         resolution: deletionRequest.resolution,
         deletedSessions: deletionRequest.deletedSessions,
+        includeAssessments: deletionRequest.includeAssessments,
+        deletedAssessments: deletionRequest.deletedAssessments,
         classroomName: classroom.name,
       })
       .from(deletionRequest)
@@ -170,6 +196,14 @@ export async function getMyDataOverview() {
     })),
     images,
     imagesShownLimit: MY_IMAGES_SHOWN,
+    assessments,
+    // Classes a deletion request can name: any with conversations or results.
+    deletionScopes: [
+      ...new Map([
+        ...perClass.map((c) => [c.classroomId, c.classroomName] as const),
+        ...assessments.map((a) => [a.classroomId, a.classroomName] as const),
+      ]),
+    ].map(([id, name]) => ({ id, name })),
     requests,
     pending: requests.some((r) => r.status === "pending"),
   };
@@ -188,6 +222,8 @@ export async function listDeletionRequests(pageParam?: string) {
         resolvedAt: deletionRequest.resolvedAt,
         resolution: deletionRequest.resolution,
         deletedSessions: deletionRequest.deletedSessions,
+        includeAssessments: deletionRequest.includeAssessments,
+        deletedAssessments: deletionRequest.deletedAssessments,
         studentName: user.name,
         studentEmail: user.email,
         classroomName: classroom.name,
@@ -216,6 +252,7 @@ export async function getRetentionStatus() {
   return {
     defaultDays: defaultRetentionDays(),
     robotDays: robotHistoryRetentionDays(),
+    assessmentDays: defaultAssessmentRetentionDays(),
     transcriptGate: transcriptAccessAllowed(),
     lastRun: last ?? null,
   };

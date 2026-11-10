@@ -1,7 +1,15 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { connection } from "next/server";
 import { db } from "@/db";
-import { assignment, classroom, learningMessage, learningSession, personaVersion, studentImage } from "@/db/schema";
+import {
+  assessmentRecord,
+  assignment,
+  classroom,
+  learningMessage,
+  learningSession,
+  personaVersion,
+  studentImage,
+} from "@/db/schema";
 import { istanbulDate } from "@/lib/analytics";
 import type { PersonaConfig } from "@/lib/persona";
 import { recordAudit } from "@/server/audit";
@@ -63,16 +71,41 @@ export async function GET(request: Request) {
           .orderBy(asc(learningMessage.createdAt))
       : [];
 
+    // Own assessment results, every class (also classes left).
+    const assessments = await db
+      .select({
+        classroomName: classroom.name,
+        title: assessmentRecord.title,
+        subject: assessmentRecord.subject,
+        topic: assessmentRecord.topic,
+        score: assessmentRecord.score,
+        maxScore: assessmentRecord.maxScore,
+        date: assessmentRecord.assessmentDate,
+      })
+      .from(assessmentRecord)
+      .innerJoin(classroom, eq(classroom.id, assessmentRecord.classroomId))
+      .where(eq(assessmentRecord.studentId, student.id))
+      .orderBy(asc(assessmentRecord.assessmentDate));
+
     await recordAudit(db, {
       actorId: student.id,
       action: "student_data.export",
       targetType: "student_data",
       targetId: student.id,
-      details: { conversations: sessions.length, images: messages.filter((m) => m.image).length },
+      details: { conversations: sessions.length, images: messages.filter((m) => m.image).length, assessments: assessments.length },
     });
 
     const body = {
       exportedAt: new Date().toISOString(),
+      assessments: assessments.map((a) => ({
+        classroom: a.classroomName,
+        assessment: a.title,
+        subject: a.subject,
+        topic: a.topic,
+        score: a.score,
+        maxScore: a.maxScore,
+        date: a.date,
+      })),
       student: { name: student.name, email: student.email },
       note:
         "Web robotu konuşmaların. Ses kayıtları saklanmadığı için yer almaz. Gönderdiğin fotoğraflar mesajlarının yanında listelenir; her birini 'indir' bağlantısıyla (oturumun açıkken) indirebilirsin. Fotoğraflar, kaydedilirken konum ve kamera bilgilerinden arındırılmış hâlleridir.",

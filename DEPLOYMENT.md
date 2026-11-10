@@ -87,6 +87,7 @@ Nothing from your local database needs to move. Your local data is development a
 | `APP_NAME` | optional | name shown in the page title and emails |
 | `OPENAI_STT_MODEL` / `OPENAI_TTS_MODEL` | optional | only to change the speech models |
 | `IMAGE_STORAGE` / `STUDENT_IMAGES_ENABLED` | later | student photos; leave unset until approved (see *Later: updating the live site*) |
+| `ASSESSMENTS_ENABLED` / `PERSONALIZATION_ENABLED` / `ASSESSMENT_RETENTION_DAYS` | later | assessment import and results-based AI help; leave unset until approved |
 
 **Do not add** `ROBOT_AI_MOCK` (development only) or `ADMIN_PASSWORD` (it belongs only in your local `.env.production.local`, see step 5).
 
@@ -184,6 +185,15 @@ Within about 30 seconds the robot shows as **Bağlı** on its dashboard page. Th
 - Assignments (`drizzle/0006_assignments.sql`): adds the `assignment` table and three nullable columns on `learning_session` (`assignment_id`, `persona_version_id`, `assignment_revision`) with a check constraint that they are set together. Existing sessions keep nulls (general chat), so nothing existing changes. To undo before any use: `alter table learning_session drop constraint learning_session_assignment_complete, drop column assignment_id, drop column persona_version_id, drop column assignment_revision; drop table assignment;` and remove the `0006` entry from `drizzle.__drizzle_migrations`.
 - Dashboard and privacy (`drizzle/0007_privacy_analytics.sql`): adds `response_review`, `deletion_request`, two enums, an index, and four classroom columns (`general_chat_enabled` default **true**, so existing classes behave as before; `transcript_access` default **false**; `transcript_access_basis`; `retention_days` null = platform default). To undo before any use: `drop table response_review, deletion_request; drop type review_verdict, deletion_request_status; drop index learning_session_classroom_created_idx; alter table classroom drop column general_chat_enabled, drop column transcript_access, drop column transcript_access_basis, drop column retention_days;` and remove the `0007` entry from `drizzle.__drizzle_migrations`.
 - Student photos (`drizzle/0008_student_images.sql`): adds `student_image` and `storage_deletion_queue`, a trigger function with a delete trigger that queues stored objects, an update-blocking trigger on `student_image`, and `assignment.images_enabled` (default **false**, so existing assignments behave as before). Safe to run before the code. To undo before any use: `drop table student_image, storage_deletion_queue; drop function queue_student_image_object_deletion(); alter table assignment drop column images_enabled;` and remove the `0008` entry from `drizzle.__drizzle_migrations`.
+- Assessment results (`drizzle/0009_assessments_personalization.sql`): adds `assessment_import`, `assessment_record`, `assessment_correction`, `personalization_decision`, two enums, and five columns with safe defaults:
+  - `classroom.personalization_enabled` (default **false**);
+  - `classroom.assessment_retention_days` (null = default);
+  - `assignment.personalization` (default **off**);
+  - `deletion_request.include_assessments` (default false);
+  - `deletion_request.deleted_assessments`.
+
+  Nothing existing changes. To undo before any use: `drop table personalization_decision, assessment_correction, assessment_record, assessment_import; drop type assessment_import_status; alter table assignment drop column personalization; drop type personalization_mode; alter table classroom drop column personalization_enabled, drop column assessment_retention_days; alter table deletion_request drop column include_assessments, drop column deleted_assessments;` and remove the `0009` entry from `drizzle.__drizzle_migrations`.
+- **Assessment import and personalization stay off on Vercel** until `ASSESSMENTS_ENABLED=1` (import and dashboard) and, separately, `PERSONALIZATION_ENABLED=1` (results shaping AI replies). Don't set `PERSONALIZATION_ENABLED` without consent records, school authorization and a lawful basis. Set `ASSESSMENT_RETENTION_DAYS` to the school's decision before importing real results; the default of 365 is provisional, and the hourly cleanup applies it.
 - **Photos stay off on Vercel** until both are configured (nothing in this repository does it):
   1. In Vercel, **Storage → Create → Blob**, choose **Private** access (it can't be changed later), and connect it to the project. The SDK then authenticates with OIDC; alternatively set `BLOB_READ_WRITE_TOKEN`.
   2. Set `IMAGE_STORAGE=vercel-blob` and `STUDENT_IMAGES_ENABLED=1`.

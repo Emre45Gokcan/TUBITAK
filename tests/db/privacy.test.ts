@@ -230,6 +230,8 @@ describe("retention cleanup", () => {
       companionAudio: 1,
       robotAudio: 0,
       robotMessages: 1,
+      assessmentRecords: 0,
+      assessmentImports: 0,
       storage: { deleted: 0, failed: 0, orphansQueued: 0 },
     });
     const left = (await db.select({ id: learningSession.id }).from(learningSession)).map((s) => s.id);
@@ -249,8 +251,11 @@ describe("retention cleanup", () => {
       companionAudio: 1,
       robotAudio: 0,
       robotMessages: 1,
+      assessmentRecords: 0,
+      assessmentImports: 0,
       sessionDays: 30,
       robotDays: 30,
+      assessmentDays: 365,
     });
   });
 
@@ -286,7 +291,7 @@ describe("student data access and deletion requests", () => {
     expect(JSON.stringify(body)).toContain(SECRET_TEXT);
     expect(JSON.stringify(body)).not.toContain("Başkasının mesajı");
     const [event] = await db.select().from(auditEvent).where(eq(auditEvent.action, "student_data.export"));
-    expect(event.details).toEqual({ conversations: 1, images: 0 });
+    expect(event.details).toEqual({ conversations: 1, images: 0, assessments: 0 });
 
     signInAs(await createUser("teacher"));
     expect((await exportData(getRequest("/api/ogrenci/verilerim"))).status).toBe(403);
@@ -302,7 +307,7 @@ describe("student data access and deletion requests", () => {
     const emptyRoom = await createClassroom(teacher);
 
     signInAs(student);
-    expect((await createDeletionRequestAction({}, form({ scope: emptyRoom.id }))).error).toMatch(/konuşman yok/);
+    expect((await createDeletionRequestAction({}, form({ scope: emptyRoom.id }))).error).toMatch(/kayıtlı verin yok/);
     expect((await createDeletionRequestAction({}, form({ scope: room.id }))).success).toBeTruthy();
     expect((await createDeletionRequestAction({}, form({ scope: "all" }))).error).toMatch(/Bekleyen/);
     expect((await getMyDataOverview()).pending).toBe(true);
@@ -321,7 +326,7 @@ describe("student data access and deletion requests", () => {
     expect(done).toMatchObject({ status: "completed", deletedSessions: 1, resolvedById: admin.id });
     const events = await db.select().from(auditEvent).where(eq(auditEvent.targetId, request.id)).orderBy(auditEvent.createdAt);
     expect(events.map((e) => [e.action, e.details])).toEqual([
-      ["deletion_request.create", { scope: "classroom" }],
+      ["deletion_request.create", { scope: "classroom", includeAssessments: false }],
       ["deletion_request.complete", { deletedSessions: 1, deletedImages: 0 }],
     ]);
   });

@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import {
+  assessmentRecord,
   classroom,
   companionAudio,
   deletionRequest,
@@ -15,6 +16,7 @@ import {
   studentImage,
 } from "@/db/schema";
 import type { ActionState } from "@/lib/action-state";
+import { MAX_ASSESSMENT_RETENTION_DAYS, MIN_ASSESSMENT_RETENTION_DAYS } from "@/lib/assessment";
 import { MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, REVIEW_VERDICTS } from "@/lib/privacy";
 import { paragraph } from "@/lib/text-fields";
 import { uuidSchema } from "@/lib/validation";
@@ -98,6 +100,15 @@ const privacySchema = z
         .max(MAX_RETENTION_DAYS, `Saklama süresi ${MIN_RETENTION_DAYS}-${MAX_RETENTION_DAYS} gün olmalı.`)
         .nullable(),
     ),
+    assessmentRetentionDays: z.preprocess(
+      (value) => (value === "" || value === undefined ? null : value),
+      z.coerce
+        .number()
+        .int("Saklama süresi tam gün olmalı.")
+        .min(MIN_ASSESSMENT_RETENTION_DAYS, `Ölçme sonuçları için ${MIN_ASSESSMENT_RETENTION_DAYS}-${MAX_ASSESSMENT_RETENTION_DAYS} gün olmalı.`)
+        .max(MAX_ASSESSMENT_RETENTION_DAYS, `Ölçme sonuçları için ${MIN_ASSESSMENT_RETENTION_DAYS}-${MAX_ASSESSMENT_RETENTION_DAYS} gün olmalı.`)
+        .nullable(),
+    ),
   })
   .refine((v) => !v.transcriptAccess || v.transcriptAccessBasis.length >= 10, {
     path: ["transcriptAccessBasis"],
@@ -106,7 +117,8 @@ const privacySchema = z
 
 /**
  * Admin-only privacy settings of a class: transcript access (with its recorded basis) and the
- * retention period. Teachers can't change these for their own classes.
+ * retention periods of conversations and (separately) assessment results. Teachers can't change
+ * these for their own classes.
  */
 export async function updateClassroomPrivacyAction(
   classroomId: string,
@@ -117,6 +129,7 @@ export async function updateClassroomPrivacyAction(
   const values = {
     transcriptAccessBasis: String(formData.get("transcriptAccessBasis") ?? ""),
     retentionDays: String(formData.get("retentionDays") ?? ""),
+    assessmentRetentionDays: String(formData.get("assessmentRetentionDays") ?? ""),
   };
   if (!uuidSchema.safeParse(classroomId).success) return { error: "Sınıf bulunamadı.", values };
   const parsed = privacySchema.safeParse({ ...values, transcriptAccess: formData.get("transcriptAccess") === "on" });
@@ -128,7 +141,11 @@ export async function updateClassroomPrivacyAction(
 
   const result = await db.transaction(async (tx) => {
     const [row] = await tx
-      .select({ transcriptAccess: classroom.transcriptAccess, retentionDays: classroom.retentionDays })
+      .select({
+        transcriptAccess: classroom.transcriptAccess,
+        retentionDays: classroom.retentionDays,
+        assessmentRetentionDays: classroom.assessmentRetentionDays,
+      })
       .from(classroom)
       .where(eq(classroom.id, classroomId))
       .for("update");
@@ -140,6 +157,7 @@ export async function updateClassroomPrivacyAction(
         transcriptAccess: next.transcriptAccess,
         transcriptAccessBasis: next.transcriptAccess ? next.transcriptAccessBasis : null,
         retentionDays: next.retentionDays,
+        assessmentRetentionDays: next.assessmentRetentionDays,
       })
       .where(eq(classroom.id, classroomId));
     if (row.transcriptAccess !== next.transcriptAccess) {
@@ -159,6 +177,15 @@ export async function updateClassroomPrivacyAction(
         details: { from: row.retentionDays, to: next.retentionDays },
       });
     }
+    if (row.assessmentRetentionDays !== next.assessmentRetentionDays) {
+      await recordAudit(tx, {
+        actorId: admin.id,
+        action: "classroom.assessment_retention_changed",
+        targetType: "classroom",
+        targetId: classroomId,
+        details: { from: row.assessmentRetentionDays, to: next.assessmentRetentionDays },
+      });
+    }
     return true;
   });
   if (!result) return { error: "Sınıf bulunamadı.", values };
@@ -176,24 +203,35 @@ export async function runRetentionCleanupAction(_prev: ActionState, _formData: F
   return {
     success: `Temizlik tamamlandı: ${result.learningSessions} konuşma, ${result.studentImages} fotoğraf, ${result.robotMessages} robot mesajı, ${
       result.companionAudio + result.robotAudio
-    } ses dosyası silindi.${result.storage.failed ? ` ${result.storage.failed} fotoğraf dosyası silinemedi; bir sonraki temizlikte yeniden denenecek.` : ""}`,
+    } ses dosyası ve ${result.assessmentRecords} süresi dolmuş ölçme sonucu silindi.${result.storage.failed ? ` ${result.storage.failed} fotoğraf dosyası silinemedi; bir sonraki temizlikte yeniden denenecek.` : ""}`,
   };
 }
 
-/** A student asks for their web robot conversations to be deleted (all classes, or one). */
+/**
+ * A student asks for their web robot conversations to be deleted (all classes, or one), and
+ * optionally their assessment results too (school records: the admin decides).
+ */
 export async function createDeletionRequestAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const student = await requireRole("student");
   const scope = String(formData.get("scope") ?? "all");
+  const includeAssessments = formData.get("includeAssessments") === "on";
   const classroomId = scope === "all" ? null : uuidSchema.safeParse(scope).success ? scope : undefined;
   if (classroomId === undefined) return { error: "Geçersiz seçim." };
   if (classroomId) {
-    // Only a class the student has conversations in (they may have left it since).
+    // Only a class the student has conversations or results in (they may have left it since).
     const [owned] = await db
       .select({ id: learningSession.id })
       .from(learningSession)
       .where(and(eq(learningSession.studentId, student.id), eq(learningSession.classroomId, classroomId)))
       .limit(1);
-    if (!owned) return { error: "Bu sınıfta kayıtlı konuşman yok." };
+    const [results] = owned
+      ? [owned]
+      : await db
+          .select({ id: assessmentRecord.id })
+          .from(assessmentRecord)
+          .where(and(eq(assessmentRecord.studentId, student.id), eq(assessmentRecord.classroomId, classroomId)))
+          .limit(1);
+    if (!results) return { error: "Bu sınıfta kayıtlı verin yok." };
   }
 
   const created = await db.transaction(async (tx) => {
@@ -205,14 +243,14 @@ export async function createDeletionRequestAction(_prev: ActionState, formData: 
     if (pending) return null;
     const [row] = await tx
       .insert(deletionRequest)
-      .values({ studentId: student.id, classroomId })
+      .values({ studentId: student.id, classroomId, includeAssessments })
       .returning({ id: deletionRequest.id });
     await recordAudit(tx, {
       actorId: student.id,
       action: "deletion_request.create",
       targetType: "deletion_request",
       targetId: row.id,
-      details: { scope: classroomId ? "classroom" : "all" },
+      details: { scope: classroomId ? "classroom" : "all", includeAssessments },
     });
     return row;
   });
@@ -250,27 +288,51 @@ export async function completeDeletionRequestAction(_prev: ActionState, formData
       .innerJoin(learningSession, eq(learningSession.id, learningMessage.sessionId))
       .where(inScope);
     const sessions = await tx.delete(learningSession).where(inScope).returning({ id: learningSession.id });
+    // Assessment results only when the student asked for them too.
+    const assessments = request.includeAssessments
+      ? await tx
+          .delete(assessmentRecord)
+          .where(
+            and(
+              eq(assessmentRecord.studentId, request.studentId),
+              request.classroomId ? eq(assessmentRecord.classroomId, request.classroomId) : undefined,
+            ),
+          )
+          .returning({ id: assessmentRecord.id })
+      : [];
     if (!request.classroomId) {
       // Spoken replies not tied to a session (e.g. "didn't hear you") still belong to the student.
       await tx.delete(companionAudio).where(and(eq(companionAudio.ownerId, request.studentId), isNull(companionAudio.sessionId)));
     }
     await tx
       .update(deletionRequest)
-      .set({ status: "completed", resolvedAt: new Date(), resolvedById: admin.id, deletedSessions: sessions.length })
+      .set({
+        status: "completed",
+        resolvedAt: new Date(),
+        resolvedById: admin.id,
+        deletedSessions: sessions.length,
+        deletedAssessments: request.includeAssessments ? assessments.length : null,
+      })
       .where(eq(deletionRequest.id, id));
     await recordAudit(tx, {
       actorId: admin.id,
       action: "deletion_request.complete",
       targetType: "deletion_request",
       targetId: id,
-      details: { deletedSessions: sessions.length, deletedImages: images },
+      details: {
+        deletedSessions: sessions.length,
+        deletedImages: images,
+        ...(request.includeAssessments ? { deletedAssessments: assessments.length } : {}),
+      },
     });
-    return sessions.length;
+    return { sessions: sessions.length, assessments: request.includeAssessments ? assessments.length : null };
   });
   if (deleted === null) return { error: "Talep bulunamadı ya da zaten sonuçlandı." };
   await cleanImageStorage();
   refresh();
-  return { success: `Talep tamamlandı: ${deleted} konuşma silindi.` };
+  return {
+    success: `Talep tamamlandı: ${deleted.sessions} konuşma${deleted.assessments !== null ? ` ve ${deleted.assessments} ölçme sonucu` : ""} silindi.`,
+  };
 }
 
 const rejectSchema = z.object({ resolution: paragraph(300, "Gerekçe", 5) });

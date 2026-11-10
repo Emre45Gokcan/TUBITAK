@@ -17,6 +17,7 @@ import {
 import { type AssignmentPolicy, assignmentStatus, effectiveTeaching } from "@/lib/assignment";
 import { personaConfigSchema } from "@/lib/persona";
 import { uuidSchema } from "@/lib/validation";
+import { personalizationAllowed } from "@/server/assessments/config";
 import { webRobotEnabled } from "@/server/companion/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { transcriptAccessAllowed } from "@/server/privacy/config";
@@ -62,7 +63,13 @@ export async function getTeacherAssignment(classroomId: string, assignmentId: st
   const [row] = await db
     .select({
       assignment,
-      classroom: { id: classroom.id, name: classroom.name, aiEnabled: classroom.aiEnabled, archivedAt: classroom.archivedAt },
+      classroom: {
+        id: classroom.id,
+        name: classroom.name,
+        aiEnabled: classroom.aiEnabled,
+        archivedAt: classroom.archivedAt,
+        personalizationEnabled: classroom.personalizationEnabled,
+      },
       personaId: persona.id,
       personaArchivedAt: persona.archivedAt,
       ...personaColumns,
@@ -181,12 +188,14 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
       policy: assignment.policy,
       revision: assignment.revision,
       imagesEnabled: assignment.imagesEnabled,
+      personalization: assignment.personalization,
       personaConfig: personaVersion.config,
       classroom: {
         id: classroom.id,
         name: classroom.name,
         aiEnabled: classroom.aiEnabled,
         transcriptAccess: classroom.transcriptAccess,
+        personalizationEnabled: classroom.personalizationEnabled,
         archivedAt: classroom.archivedAt,
       },
       teacherName: user.name,
@@ -217,6 +226,9 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
     effective: effectiveTeaching(config.teaching, row.policy as AssignmentPolicy),
     available,
     imagesAllowed: available && row.imagesEnabled && studentImagesEnabled(),
+    // Students are told whenever their results may shape the robot's help here.
+    personalizationActive:
+      available && personalizationAllowed() && row.classroom.personalizationEnabled && row.personalization === "topic",
   };
   if (!available) return { ...base, session: null };
 

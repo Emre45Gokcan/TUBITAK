@@ -1,4 +1,4 @@
-import { BotIcon, ChartColumnIcon, ClipboardListIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { BotIcon, ChartColumnIcon, ClipboardListIcon, GraduationCapIcon, PencilIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { AssignmentStatusBadge } from "@/components/assignment-status";
@@ -19,6 +19,7 @@ import {
   setGeneralChatAction,
   setJoinEnabledAction,
 } from "@/server/actions/classrooms";
+import { assessmentsEnabled, defaultAssessmentRetentionDays, personalizationAllowed } from "@/server/assessments/config";
 import { webRobotEnabled } from "@/server/companion/config";
 import { defaultRetentionDays, transcriptAccessAllowed } from "@/server/privacy/config";
 import type { listManagedAssignments } from "@/server/queries/assignments";
@@ -214,13 +215,38 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
                 transcriptAccess: c.transcriptAccess,
                 transcriptAccessBasis: c.transcriptAccessBasis,
                 retentionDays: c.retentionDays,
+                assessmentRetentionDays: c.assessmentRetentionDays,
               }}
               defaultRetentionDays={defaultRetentionDays()}
+              defaultAssessmentRetentionDays={defaultAssessmentRetentionDays()}
               gateOpen={transcriptAccessAllowed()}
             />
           )}
         </CardContent>
       </Card>
+
+      {isOwner && assessmentsEnabled() && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <GraduationCapIcon className="size-4" aria-hidden />
+              Ölçme sonuçları
+              <Badge variant={c.personalizationEnabled && personalizationAllowed() ? "outline" : "secondary"}>
+                Kişiselleştirme: {c.personalizationEnabled && personalizationAllowed() ? "açık" : "kapalı"}
+              </Badge>
+            </CardTitle>
+            <CardDescription>
+              Sınav ve ölçme sonuçlarını Excel ya da CSV ile aktarın, konu bazında inceleyin. Sonuçlar ölçme tarihinden{" "}
+              {c.assessmentRetentionDays ?? defaultAssessmentRetentionDays()} gün sonra silinir.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link href={`/ogretmen/siniflar/${c.id}/olcme`} className={buttonVariants({ size: "sm" })}>
+              Ölçme sonuçlarını aç
+            </Link>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

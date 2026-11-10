@@ -3,6 +3,7 @@ import { lt, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { db } from "@/db";
 import { companionAudio, robotAudio, robotMessage } from "@/db/schema";
+import { defaultAssessmentRetentionDays } from "@/server/assessments/config";
 import { SYSTEM_ACTOR, recordAudit } from "@/server/audit";
 import { processStorageDeletions, queueOrphanedImages } from "@/server/images/lifecycle";
 import { consumeRateLimit } from "@/server/rate-limit";
@@ -15,6 +16,10 @@ export type CleanupResult = {
   companionAudio: number;
   robotAudio: number;
   robotMessages: number;
+  /** Assessment results past their own retention (separate from conversations). */
+  assessmentRecords: number;
+  /** Import previews that expired unconfirmed (cancelled, rows cleared) and old import history. */
+  assessmentImports: number;
   /** Stored photo objects deleted from storage in this run, and deletions left to retry. */
   storage: { deleted: number; failed: number; orphansQueued: number };
 };
@@ -26,12 +31,16 @@ export type CleanupResult = {
  * - then the stored photo objects queued for deletion (by this run or earlier ones, failed
  *   attempts included), and once a day, stored objects that no record refers to;
  * - expired spoken replies (web robot and physical robot);
- * - physical robot history older than ROBOT_HISTORY_RETENTION_DAYS.
+ * - physical robot history older than ROBOT_HISTORY_RETENTION_DAYS;
+ * - assessment results older (by assessment date) than the class's assessment retention or
+ *   ASSESSMENT_RETENTION_DAYS (never the conversation period); unconfirmed import previews past
+ *   their expiry (cancelled, their rows cleared) and import history older than that retention.
  * Writes one audit event with the counts only.
  */
 export async function runRetentionCleanup(): Promise<CleanupResult> {
   const sessionDays = defaultRetentionDays();
   const robotDays = robotHistoryRetentionDays();
+  const assessmentDays = defaultAssessmentRetentionDays();
 
   const expired = sql`
     select s.id from learning_session s join classroom c on c.id = s.classroom_id
@@ -49,19 +58,38 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
       .delete(robotMessage)
       .where(lt(robotMessage.createdAt, sql`now() - make_interval(days => ${robotDays}::int)`))
       .returning({ id: robotMessage.id });
+    const assessments = await tx.execute(sql`
+      delete from assessment_record r
+      using classroom c
+      where c.id = r.classroom_id
+        and r.assessment_date < (now() at time zone 'Europe/Istanbul')::date - coalesce(c.assessment_retention_days, ${assessmentDays})::int
+    `);
+    const expiredPreviews = await tx.execute(sql`
+      update assessment_import set status = 'cancelled', preview = null
+      where status = 'preview' and expires_at < now()
+    `);
+    const oldImports = await tx.execute(sql`
+      delete from assessment_import i
+      using classroom c
+      where c.id = i.classroom_id
+        and i.status <> 'preview'
+        and i.created_at < now() - make_interval(days => coalesce(c.assessment_retention_days, ${assessmentDays})::int)
+    `);
     const counts = {
       learningSessions: sessions.rowCount ?? 0,
       studentImages: images.rowCount ?? 0,
       companionAudio: audio.length,
       robotAudio: deviceAudio.length,
       robotMessages: messages.length,
+      assessmentRecords: assessments.rowCount ?? 0,
+      assessmentImports: (expiredPreviews.rowCount ?? 0) + (oldImports.rowCount ?? 0),
     };
     await recordAudit(tx, {
       actorId: SYSTEM_ACTOR,
       action: "retention.cleanup",
       targetType: "system",
       targetId: "retention",
-      details: { ...counts, sessionDays, robotDays },
+      details: { ...counts, sessionDays, robotDays, assessmentDays },
     });
     return counts;
   });

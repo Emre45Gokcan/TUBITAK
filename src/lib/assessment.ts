@@ -62,9 +62,35 @@ export type ResultRange = (typeof RESULT_RANGES)[number]["label"];
  * When the dashboard suggests extra support (a transparent rule, not AI, not a grade):
  * - a student: at least `studentMinResults` results in a topic and the latest two below `studentBelowPercent`;
  * - the class: results from at least `classMinStudents` students and their latest results averaging below `classBelowPercent`.
- * A single low result never triggers a suggestion.
+ * A single low result never triggers a suggestion. Each class may tune the rule within SUPPORT_RULE_BOUNDS.
  */
-export const SUPPORT_RULES = { studentMinResults: 2, studentBelowPercent: 50, classMinStudents: 3, classBelowPercent: 60 } as const;
+export type SupportRules = { studentMinResults: number; studentBelowPercent: number; classMinStudents: number; classBelowPercent: number };
+export const DEFAULT_SUPPORT_RULES: SupportRules = { studentMinResults: 2, studentBelowPercent: 50, classMinStudents: 5, classBelowPercent: 60 };
+/** Bounds teachers may choose from. Class suggestions never cover fewer than 5 students. */
+export const SUPPORT_RULE_BOUNDS: Record<keyof SupportRules, { min: number; max: number }> = {
+  studentMinResults: { min: 2, max: 5 },
+  studentBelowPercent: { min: 30, max: 70 },
+  classMinStudents: { min: 5, max: 40 },
+  classBelowPercent: { min: 30, max: 80 },
+};
+export const SUPPORT_RULE_LABELS: Record<keyof SupportRules, string> = {
+  studentMinResults: "Öğrenci önerisi için bir konudaki en az sonuç sayısı",
+  studentBelowPercent: "Öğrenci önerisi: son iki sonucun altında kalması gereken yüzde",
+  classMinStudents: "Sınıf önerisi için en az öğrenci sayısı",
+  classBelowPercent: "Sınıf önerisi: son sonuç ortalamasının altında kalması gereken yüzde",
+};
+
+/** A stored rule set, repaired: anything missing or out of bounds uses the default. */
+export function normalizeSupportRules(stored: unknown): SupportRules {
+  const raw = (stored ?? {}) as Record<string, unknown>;
+  const rules = { ...DEFAULT_SUPPORT_RULES };
+  for (const key of Object.keys(SUPPORT_RULE_BOUNDS) as (keyof SupportRules)[]) {
+    const value = raw[key];
+    const { min, max } = SUPPORT_RULE_BOUNDS[key];
+    if (typeof value === "number" && Number.isInteger(value) && value >= min && value <= max) rules[key] = value;
+  }
+  return rules;
+}
 
 /** Percentage with one decimal. */
 export function percentOf(score: number, maxScore: number): number {

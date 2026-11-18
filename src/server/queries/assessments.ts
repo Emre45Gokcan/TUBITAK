@@ -11,7 +11,7 @@ import {
   enrollment,
   user,
 } from "@/db/schema";
-import { textKey } from "@/lib/assessment";
+import { type SupportRules, normalizeSupportRules, textKey } from "@/lib/assessment";
 import { uuidSchema } from "@/lib/validation";
 import { assessmentsEnabled, defaultAssessmentRetentionDays, personalizationAllowed } from "@/server/assessments/config";
 import { type ResultRow, summarizeTopics, supportSuggestions } from "@/server/assessments/insights";
@@ -34,11 +34,12 @@ async function ownClassroom(classroomId: string) {
       archivedAt: classroom.archivedAt,
       personalizationEnabled: classroom.personalizationEnabled,
       assessmentRetentionDays: classroom.assessmentRetentionDays,
+      supportRules: classroom.supportRules,
     })
     .from(classroom)
     .where(and(eq(classroom.id, classroomId), eq(classroom.teacherId, teacher.id)));
   if (!row) notFound();
-  return { teacher, classroom: row };
+  return { teacher, classroom: row, rules: normalizeSupportRules(row.supportRules) };
 }
 
 /** Results of currently enrolled students (students who left are not shown or used). */
@@ -77,7 +78,7 @@ async function classRoster(classroomId: string) {
 
 /** The class's results page: measured results, rule-based suggestions with evidence, imports. */
 export async function getAssessmentOverview(classroomId: string, filter: { subject?: string } = {}) {
-  const { classroom: room } = await ownClassroom(classroomId);
+  const { classroom: room, rules } = await ownClassroom(classroomId);
   const [all, students, imports, assignments] = await Promise.all([
     classResults(room.id),
     classRoster(room.id),
@@ -123,7 +124,8 @@ export async function getAssessmentOverview(classroomId: string, filter: { subje
     subject: results === all ? null : filter.subject!,
     resultCount: results.length,
     topics: summarizeTopics(results),
-    suggestions: supportSuggestions(results),
+    rules,
+    suggestions: supportSuggestions(results, rules),
     students: students.map((s) => ({ ...s, results: perStudent.get(s.id)?.results ?? 0, latest: perStudent.get(s.id)?.latest ?? null })),
     imports,
     personalizedAssignments: assignments,
@@ -177,7 +179,7 @@ export async function getAssessmentImport(classroomId: string, importId: string)
  * personalized assignment would send to the AI for them.
  */
 export async function getStudentAssessmentProfile(classroomId: string, studentId: string) {
-  const { classroom: room } = await ownClassroom(classroomId);
+  const { classroom: room, rules } = await ownClassroom(classroomId);
   const [student] = await db
     .select({ id: user.id, name: user.name })
     .from(enrollment)
@@ -239,7 +241,7 @@ export async function getStudentAssessmentProfile(classroomId: string, studentId
           corrections: history.get(r.id) ?? [],
         })),
       })),
-    suggestions: supportSuggestions(results),
+    suggestions: supportSuggestions(results, rules),
     contexts: await Promise.all(
       assignments.map(async (a) => ({ assignment: a, ...(await studentContext(room.id, student.id, a)) })),
     ),
@@ -266,4 +268,13 @@ export async function getPersonalizationPreview(
     student: chosen,
     preview: chosen ? await studentContext(room.id, chosen.id, a) : null,
   };
+}
+
+/**
+ * Support suggestions for a class by its rules, for the control center. No access check here:
+ * the caller has already verified the class's teacher.
+ */
+export async function classSupportSuggestions(classroomId: string, rules: SupportRules) {
+  const results = await classResults(classroomId);
+  return { results: results.length, suggestions: supportSuggestions(results, rules) };
 }

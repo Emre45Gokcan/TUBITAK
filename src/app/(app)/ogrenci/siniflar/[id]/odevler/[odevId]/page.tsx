@@ -72,7 +72,11 @@ async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[
         <Card>
           <CardHeader>
             <CardTitle>Robot bu ödev için şu an kapalı</CardTitle>
-            <CardDescription>Öğretmenin sınıfın web robotunu açınca burada robotla çalışabilirsin.</CardDescription>
+            <CardDescription>
+              {a.chatEnabled
+                ? "Öğretmenin sınıfın web robotunu açınca burada robotla çalışabilirsin."
+                : "Öğretmenin bu ödevde robotla sohbeti kapattı. Ödevi yine de görebilirsin."}
+            </CardDescription>
           </CardHeader>
         </Card>
       ) : (

@@ -14,6 +14,7 @@ import {
   learningSession,
   responseReview,
   studentImage,
+  usageEvent,
 } from "@/db/schema";
 import type { ActionState } from "@/lib/action-state";
 import { MAX_ASSESSMENT_RETENTION_DAYS, MIN_ASSESSMENT_RETENTION_DAYS } from "@/lib/assessment";
@@ -288,6 +289,15 @@ export async function completeDeletionRequestAction(_prev: ActionState, formData
       .innerJoin(learningSession, eq(learningSession.id, learningMessage.sessionId))
       .where(inScope);
     const sessions = await tx.delete(learningSession).where(inScope).returning({ id: learningSession.id });
+    // Usage records of the student in scope (counts only) go too.
+    await tx
+      .delete(usageEvent)
+      .where(
+        and(
+          eq(usageEvent.userId, request.studentId),
+          request.classroomId ? eq(usageEvent.classroomId, request.classroomId) : undefined,
+        ),
+      );
     // Assessment results only when the student asked for them too.
     const assessments = request.includeAssessments
       ? await tx

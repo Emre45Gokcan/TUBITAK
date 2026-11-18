@@ -193,6 +193,13 @@ Within about 30 seconds the robot shows as **Bağlı** on its dashboard page. Th
   - `deletion_request.deleted_assessments`.
 
   Nothing existing changes. To undo before any use: `drop table personalization_decision, assessment_correction, assessment_record, assessment_import; drop type assessment_import_status; alter table assignment drop column personalization; drop type personalization_mode; alter table classroom drop column personalization_enabled, drop column assessment_retention_days; alter table deletion_request drop column include_assessments, drop column deleted_assessments;` and remove the `0009` entry from `drizzle.__drizzle_migrations`.
+- Control center (`drizzle/0010_control_center.sql`): adds:
+  - `usage_event`, `usage_limit_request`, `platform_setting` and three enums;
+  - `classroom.usage_limits` and `classroom.support_rules` (both default `{}`, meaning platform defaults);
+  - `assignment.chat_enabled` (default **true**, so assignment chat works as before).
+
+  Nothing existing changes. To undo before any use: `drop table usage_event, usage_limit_request, platform_setting; drop type usage_purpose, usage_status, usage_limit_request_status; alter table classroom drop column usage_limits, drop column support_rules; alter table assignment drop column chat_enabled;` and remove the `0010` entry from `drizzle.__drizzle_migrations`.
+- **Usage budgets apply as soon as this code is live.** Class budgets replace the old rolling per-class counters (same defaults: 400 messages and 150 photos per class per day). A new per-student voice budget is added (default 50 per day). Admins can change the defaults and ceilings at `/admin/kullanim`. `USAGE_RETENTION_DAYS` (default 180) controls how long usage records are kept.
 - **Assessment import and personalization stay off on Vercel** until `ASSESSMENTS_ENABLED=1` (import and dashboard) and, separately, `PERSONALIZATION_ENABLED=1` (results shaping AI replies). Don't set `PERSONALIZATION_ENABLED` without consent records, school authorization and a lawful basis. Set `ASSESSMENT_RETENTION_DAYS` to the school's decision before importing real results; the default of 365 is provisional, and the hourly cleanup applies it.
 - **Photos stay off on Vercel** until both are configured (nothing in this repository does it):
   1. In Vercel, **Storage → Create → Blob**, choose **Private** access (it can't be changed later), and connect it to the project. The SDK then authenticates with OIDC; alternatively set `BLOB_READ_WRITE_TOKEN`.

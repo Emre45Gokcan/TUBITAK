@@ -1,4 +1,12 @@
-import { BotIcon, ChartColumnIcon, ClipboardListIcon, GraduationCapIcon, PencilIcon, PlusIcon } from "lucide-react";
+import {
+  BotIcon,
+  ChartColumnIcon,
+  ClipboardListIcon,
+  GraduationCapIcon,
+  PencilIcon,
+  PlusIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { AssignmentStatusBadge } from "@/components/assignment-status";
@@ -128,6 +136,26 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
                 </ActionButton>
               </>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {isOwner && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <SlidersHorizontalIcon className="size-4" aria-hidden />
+              Yapay zekâ kontrol merkezi
+            </CardTitle>
+            <CardDescription>
+              Robot sohbeti, ödev ayarları, fotoğraf izinleri, kişiselleştirme, günlük kullanım sınırları ve tahmini
+              maliyet tek sayfada.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link href={`/ogretmen/siniflar/${c.id}/kontrol`} className={buttonVariants({ size: "sm" })}>
+              Kontrol merkezini aç
+            </Link>
           </CardContent>
         </Card>
       )}

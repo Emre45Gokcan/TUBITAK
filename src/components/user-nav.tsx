@@ -19,6 +19,7 @@ function linksFor(user: CurrentUser): NavItem[] {
         { href: "/admin/siniflar", label: "Sınıflar" },
         { href: "/admin/robotlar", label: "Robotlar" },
         { href: "/admin/gizlilik", label: "Gizlilik" },
+        { href: "/admin/kullanim", label: "Kullanım" },
       ];
     case "teacher":
       return [

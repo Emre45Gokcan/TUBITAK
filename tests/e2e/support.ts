@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { type Page, expect } from "@playwright/test";
 import { Pool } from "pg";
+import { generateJoinCode } from "../../src/lib/join-code";
 import { E2E_DATABASE_URL, assertThrowawayDatabase } from "../test-database";
 
 /** Local, git-ignored: fixture ids, the synthetic robot token and signed-in browser states. */
@@ -124,4 +125,17 @@ export async function assignmentIdByTitle(title: string): Promise<string> {
 export async function auditCount(action: string): Promise<number> {
   const { rows } = await e2ePool().query<{ n: string }>("select count(*)::text as n from audit_event where action = $1", [action]);
   return Number(rows[0].n);
+}
+
+/** A synthetic class of the fixture teacher, with the given students enrolled (web robot on). */
+export async function insertClassroom(name: string, studentIds: string[]) {
+  const f = fixture();
+  const { rows } = await e2ePool().query<{ id: string }>(
+    "insert into classroom (teacher_id, name, join_code, ai_enabled) values ($1, $2, $3, true) returning id",
+    [f.users.teacher.id, name, generateJoinCode()],
+  );
+  for (const studentId of studentIds) {
+    await e2ePool().query("insert into enrollment (classroom_id, student_id) values ($1, $2)", [rows[0].id, studentId]);
+  }
+  return rows[0].id;
 }

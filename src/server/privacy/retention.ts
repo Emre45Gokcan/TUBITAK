@@ -7,7 +7,7 @@ import { defaultAssessmentRetentionDays } from "@/server/assessments/config";
 import { SYSTEM_ACTOR, recordAudit } from "@/server/audit";
 import { processStorageDeletions, queueOrphanedImages } from "@/server/images/lifecycle";
 import { consumeRateLimit } from "@/server/rate-limit";
-import { defaultRetentionDays, robotHistoryRetentionDays } from "./config";
+import { defaultRetentionDays, robotHistoryRetentionDays, usageRetentionDays } from "./config";
 
 export type CleanupResult = {
   learningSessions: number;
@@ -20,6 +20,8 @@ export type CleanupResult = {
   assessmentRecords: number;
   /** Import previews that expired unconfirmed (cancelled, rows cleared) and old import history. */
   assessmentImports: number;
+  /** Usage records (counts only) older than USAGE_RETENTION_DAYS. */
+  usageEvents: number;
   /** Stored photo objects deleted from storage in this run, and deletions left to retry. */
   storage: { deleted: number; failed: number; orphansQueued: number };
 };
@@ -34,13 +36,15 @@ export type CleanupResult = {
  * - physical robot history older than ROBOT_HISTORY_RETENTION_DAYS;
  * - assessment results older (by assessment date) than the class's assessment retention or
  *   ASSESSMENT_RETENTION_DAYS (never the conversation period); unconfirmed import previews past
- *   their expiry (cancelled, their rows cleared) and import history older than that retention.
+ *   their expiry (cancelled, their rows cleared) and import history older than that retention;
+ * - usage records (counts and token numbers, no content) older than USAGE_RETENTION_DAYS.
  * Writes one audit event with the counts only.
  */
 export async function runRetentionCleanup(): Promise<CleanupResult> {
   const sessionDays = defaultRetentionDays();
   const robotDays = robotHistoryRetentionDays();
   const assessmentDays = defaultAssessmentRetentionDays();
+  const usageDays = usageRetentionDays();
 
   const expired = sql`
     select s.id from learning_session s join classroom c on c.id = s.classroom_id
@@ -75,6 +79,9 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
         and i.status <> 'preview'
         and i.created_at < now() - make_interval(days => coalesce(c.assessment_retention_days, ${assessmentDays})::int)
     `);
+    const usage = await tx.execute(sql`
+      delete from usage_event where day < (now() at time zone 'Europe/Istanbul')::date - ${usageDays}::int
+    `);
     const counts = {
       learningSessions: sessions.rowCount ?? 0,
       studentImages: images.rowCount ?? 0,
@@ -83,13 +90,14 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
       robotMessages: messages.length,
       assessmentRecords: assessments.rowCount ?? 0,
       assessmentImports: (expiredPreviews.rowCount ?? 0) + (oldImports.rowCount ?? 0),
+      usageEvents: usage.rowCount ?? 0,
     };
     await recordAudit(tx, {
       actorId: SYSTEM_ACTOR,
       action: "retention.cleanup",
       targetType: "system",
       targetId: "retention",
-      details: { ...counts, sessionDays, robotDays, assessmentDays },
+      details: { ...counts, sessionDays, robotDays, assessmentDays, usageDays },
     });
     return counts;
   });

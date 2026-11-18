@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import { connection } from "next/server";
 import { db } from "@/db";
 import {
@@ -9,6 +9,7 @@ import {
   learningSession,
   personaVersion,
   studentImage,
+  usageEvent,
 } from "@/db/schema";
 import { istanbulDate } from "@/lib/analytics";
 import type { PersonaConfig } from "@/lib/persona";
@@ -87,6 +88,21 @@ export async function GET(request: Request) {
       .where(eq(assessmentRecord.studentId, student.id))
       .orderBy(asc(assessmentRecord.assessmentDate));
 
+    // Own usage records, per day and class (counts only; no content is stored in them).
+    const usage = await db
+      .select({
+        day: usageEvent.day,
+        classroomName: classroom.name,
+        messages: count(),
+        voice: count(sql`case when ${usageEvent.voice} then 1 end`),
+        images: count(sql`case when ${usageEvent.image} then 1 end`),
+      })
+      .from(usageEvent)
+      .innerJoin(classroom, eq(classroom.id, usageEvent.classroomId))
+      .where(and(eq(usageEvent.userId, student.id), eq(usageEvent.purpose, "student")))
+      .groupBy(usageEvent.day, classroom.name)
+      .orderBy(asc(usageEvent.day));
+
     await recordAudit(db, {
       actorId: student.id,
       action: "student_data.export",
@@ -97,6 +113,7 @@ export async function GET(request: Request) {
 
     const body = {
       exportedAt: new Date().toISOString(),
+      usage: usage.map((u) => ({ date: u.day, classroom: u.classroomName, messages: u.messages, voice: u.voice, images: u.images })),
       assessments: assessments.map((a) => ({
         classroom: a.classroomName,
         assessment: a.title,

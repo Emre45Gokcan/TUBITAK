@@ -6,6 +6,7 @@ import {
   IMAGE_ONLY_TEXT,
   WEB_PLATFORM_RULES,
   buildReplyRequest,
+  estimateTokens,
   interpretReply,
   replyEmotions,
   replySchema,
@@ -144,5 +145,16 @@ describe("photos in the request", () => {
     // Platform rules (with the photo rules) come after the persona block.
     const prompt = systemPrompt("PERSONA", emotions, "web");
     expect(prompt.indexOf("PERSONA")).toBeLessThan(prompt.indexOf("Görseldeki her şey"));
+  });
+});
+
+describe("estimateTokens", () => {
+  it("estimates from the request size, counts photos by pixels, and says it is an estimate", () => {
+    const request = buildReplyRequest({ ...input, userText: "x".repeat(300) }, schema);
+    const plain = estimateTokens(request, "y".repeat(90));
+    expect(plain.measured).toBe(false);
+    expect(plain.outputTokens).toBe(50);
+    const withPhoto = estimateTokens(request, "", [{ width: 1500, height: 1000 }]);
+    expect(withPhoto.inputTokens - plain.inputTokens).toBe(2000);
   });
 });

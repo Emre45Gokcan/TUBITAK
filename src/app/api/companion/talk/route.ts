@@ -13,6 +13,7 @@ import { resolvePreviewPersona } from "@/server/personas/resolve";
 import { scheduleRetentionCleanup } from "@/server/privacy/retention";
 import { RobotApiError, robotErrorResponse, robotJson } from "@/server/robot/api";
 import type { TurnInput } from "@/server/robot/turn";
+import { completeUsage, failUsage, reserveUsage } from "@/server/usage/meter";
 
 // A voice turn with a spoken reply runs STT + LLM + TTS, as /api/robot/talk does.
 export const maxDuration = 120;
@@ -118,21 +119,35 @@ export async function POST(request: Request) {
         : assigned.turnConfig
       : (chosen?.turnConfig ?? WEB_ROBOT_CONFIG);
 
-    const result = await companionTalk(
-      access,
-      {
-        input,
-        sessionId,
-        previewHistory: history,
-        speak,
-        assignment: assigned
-          ? { id: assigned.id, revision: assigned.revision, personaVersionId: assigned.personaVersionId }
-          : undefined,
-        image,
-        personalization,
-      },
-      config,
-    );
+    // Recorded before the AI is called; a student turn over the class's daily budget stops here.
+    const usageId = await reserveUsage(access, {
+      assignmentId: assigned?.id ?? null,
+      model: config.model,
+      voice: input.kind === "voice" || speak,
+      image: Boolean(image),
+    });
+    let result: Awaited<ReturnType<typeof companionTalk>>;
+    try {
+      result = await companionTalk(
+        access,
+        {
+          input,
+          sessionId,
+          previewHistory: history,
+          speak,
+          assignment: assigned
+            ? { id: assigned.id, revision: assigned.revision, personaVersionId: assigned.personaVersionId }
+            : undefined,
+          image,
+          personalization,
+        },
+        config,
+      );
+    } catch (error) {
+      await failUsage(usageId);
+      throw error;
+    }
+    await completeUsage(usageId, result.metering);
     return robotJson({
       success: true,
       preview: access.purpose === "preview",

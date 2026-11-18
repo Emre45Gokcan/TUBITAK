@@ -39,6 +39,8 @@ describe("runTurn", () => {
       transcript: "Türev nedir?",
       reply: { text: "Harika bir soru!", emotion: "happy" },
       speech: { data: new Uint8Array([1, 2, 3]), contentType: "audio/mpeg" },
+      // The fake provider reports no tokens; 1.5 s were transcribed; the reply was spoken.
+      metering: { tokens: null, recordingSeconds: 1.5, spokenChars: "Harika bir soru!".length },
     });
     expect(providers.generateReply).toHaveBeenCalledWith(
       expect.objectContaining({ channel: "web", history, userText: "Türev nedir?" }),
@@ -79,7 +81,12 @@ describe("runTurn", () => {
       { ...base, input: { kind: "voice", wav: encodeWav(new Int16Array(16000 * 0.2), 16000) }, loadHistory },
       providers,
     );
-    expect(result).toEqual({ transcript: "", reply: DIDNT_HEAR, speech: null });
+    expect(result).toEqual({
+      transcript: "",
+      reply: DIDNT_HEAR,
+      speech: null,
+      metering: { tokens: null, recordingSeconds: null, spokenChars: null },
+    });
     expect(providers.transcribe).not.toHaveBeenCalled();
     expect(providers.generateReply).not.toHaveBeenCalled();
     expect(loadHistory).not.toHaveBeenCalled();
@@ -127,6 +134,14 @@ describe("runTurn", () => {
     await runTurn({ ...base, input: { kind: "text", text: "Merhaba" } }, providers);
     const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
     expect(request).not.toHaveProperty("image");
+  });
+
+  it("passes the provider's token usage to the meter", async () => {
+    const usage = { inputTokens: 1200, outputTokens: 80, measured: true };
+    const providers = fakeProviders({ text: "Tamam", emotion: "neutral", usage });
+    const result = await runTurn({ ...base, input: { kind: "text", text: "Merhaba" } }, providers);
+    expect(result.metering).toEqual({ tokens: usage, recordingSeconds: null, spokenChars: null });
+    expect(result.reply).toEqual({ text: "Tamam", emotion: "neutral" });
   });
 
   it("passes the refusal fallback through unchanged (no retry)", async () => {

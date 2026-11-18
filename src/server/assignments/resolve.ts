@@ -31,6 +31,7 @@ const NOT_FOUND = () => new RobotApiError(404, "NOT_FOUND", "Ödev bulunamadı."
  * The assignment a web robot turn runs under, resolved only from the database:
  * - student: a published, non-archived assignment of the class `access` already verified
  *   (enrolled, class open, web robot on). Drafts, archived assignments and other classes' ids: 404.
+ *   An assignment whose chat the teacher switched off: 403.
  * - preview: any assignment in a class the teacher manages (admins: any class).
  * The persona version and help policy always come from the assignment row, never from the request.
  */
@@ -59,6 +60,7 @@ export async function resolveAssignmentForTalk(access: CompanionAccess, assignme
       personaVersionId: assignment.personaVersionId,
       imagesEnabled: assignment.imagesEnabled,
       personalization: assignment.personalization,
+      chatEnabled: assignment.chatEnabled,
       classPersonalization: classroom.personalizationEnabled,
       config: personaVersion.config,
     })
@@ -67,6 +69,10 @@ export async function resolveAssignmentForTalk(access: CompanionAccess, assignme
     .innerJoin(personaVersion, eq(personaVersion.id, assignment.personaVersionId))
     .where(and(...conditions));
   if (!row) throw NOT_FOUND();
+  // The teacher's per-assignment switch (Phase 7A). Previews still work, so it can be tested first.
+  if (access.purpose === "student" && !row.chatEnabled) {
+    throw new RobotApiError(403, "COMPANION_DISABLED", "Öğretmenin bu ödevde robotla sohbeti kapattı.");
+  }
 
   const config = personaConfigSchema.safeParse(row.config);
   const policy = assignmentPolicySchema.safeParse(row.policy);

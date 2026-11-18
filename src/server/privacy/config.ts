@@ -20,3 +20,12 @@ export function defaultRetentionDays(): number {
 export function robotHistoryRetentionDays(): number {
   return parseRetentionDays(process.env.ROBOT_HISTORY_RETENTION_DAYS, DEFAULT_RETENTION_DAYS);
 }
+
+/**
+ * Days web robot usage records (counts and token numbers per turn, no content) are kept, for
+ * budgets and the usage view. 180 is a provisional development value (30-730).
+ */
+export function usageRetentionDays(): number {
+  const days = Number(process.env.USAGE_RETENTION_DAYS);
+  return Number.isInteger(days) && days >= 30 && days <= 730 ? days : 180;
+}

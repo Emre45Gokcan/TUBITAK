@@ -16,16 +16,18 @@ export const COMPANION_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] a
 /** Longest edge of a stored image; Claude reads up to about this size without downscaling. */
 export const COMPANION_IMAGE_MAX_EDGE = 1568;
 
-/** Requests per user and per class. Each turn may call STT, Claude and TTS, so these cap cost. */
+/**
+ * Platform anti-abuse limits per user. Each turn may call STT, Claude and TTS, so these cap cost.
+ * Per-class daily budgets (messages, voice, photos) are configurable: see src/lib/usage.ts.
+ */
 export const COMPANION_LIMITS = {
   userPer10Min: 20,
+  /** Across all classes; a class's per-student budget can't exceed it (HARD_MAX). */
   userPerDay: 100,
-  classroomPerDay: 400,
   previewPer10Min: 20,
   previewPerDay: 100,
-  /** Messages with a photo cost more (image tokens, storage), so they have their own daily caps. */
+  /** Messages with a photo cost more (image tokens, storage), so they have their own daily cap. */
   imagesPerUserDay: 30,
-  imagesPerClassroomDay: 150,
   previewImagesPerDay: 30,
 } as const;
 

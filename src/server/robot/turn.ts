@@ -4,7 +4,7 @@
 import { type RobotEmotion, normalizeEmotion } from "@/lib/robot-config";
 import { parseWav } from "@/lib/wav";
 import { RobotApiError } from "./errors";
-import type { HistoryMessage, Reply, ReplyChannel, ReplyImage, ReplyInput } from "./reply-format";
+import type { HistoryMessage, Reply, ReplyChannel, ReplyImage, ReplyInput, TokenUsage } from "./reply-format";
 import type { Speech, SpeechFormat } from "./speech";
 
 export type SpeechLanguage = "tr" | "en";
@@ -39,6 +39,15 @@ export type TurnResult = {
   reply: Reply;
   /** Null when no speech was requested. */
   speech: Speech | null;
+  /** What the turn used, for usage metering (no content). */
+  metering: {
+    /** Null when Claude wasn't called (e.g. a silent recording). */
+    tokens: TokenUsage | null;
+    /** Length of the recording sent to speech-to-text, in seconds. */
+    recordingSeconds: number | null;
+    /** Characters turned into speech. */
+    spokenChars: number | null;
+  };
 };
 
 export const DIDNT_HEAR: Reply = { text: "Seni duyamadım. Tekrar söyler misin?", emotion: "neutral" };
@@ -74,10 +83,12 @@ export async function runTurn(
   const language = config.language ?? "tr";
 
   let transcript: string;
+  let recordingSeconds: number | null = null;
   if (input.kind === "voice") {
     const info = checkRecording(input.wav, options.maxRecordingSeconds);
-    transcript =
-      info.durationSeconds < MIN_RECORDING_SECONDS ? "" : await providers.transcribe(input.wav, language);
+    const heard = info.durationSeconds >= MIN_RECORDING_SECONDS;
+    recordingSeconds = heard ? info.durationSeconds : null;
+    transcript = heard ? await providers.transcribe(input.wav, language) : "";
   } else {
     transcript = input.text.trim();
   }
@@ -100,5 +111,10 @@ export async function runTurn(
     ? await providers.synthesize(reply.text, config.voice, emotion, options.speech, language)
     : null;
 
-  return { transcript, reply: { text: reply.text, emotion }, speech };
+  return {
+    transcript,
+    reply: { text: reply.text, emotion },
+    speech,
+    metering: { tokens: reply.usage ?? null, recordingSeconds, spokenChars: speech ? reply.text.length : null },
+  };
 }

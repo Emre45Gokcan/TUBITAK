@@ -42,6 +42,11 @@ export const assignment = pgTable(
      * (Phase 6). Needs the class switch and the platform gate too. Off by default.
      */
     personalization: personalizationMode("personalization").default("off").notNull(),
+    /**
+     * Whether students can chat with the robot in this assignment (Phase 7A). Availability only: the
+     * class web robot switch still applies, and switching it doesn't change the revision.
+     */
+    chatEnabled: boolean("chat_enabled").default(true).notNull(),
     /** Incremented on every saved change; each learning session records the revision it ran under. */
     revision: integer("revision").default(1).notNull(),
     publishedAt: timestamp("published_at", { withTimezone: true }),

@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { GET as getAudio } from "@/app/api/companion/audio/[id]/route";
 import { POST as talk, maxDuration } from "@/app/api/companion/talk/route";
 import { db } from "@/db";
-import { actionRateLimit, classroom, companionAudio, learningMessage, learningSession } from "@/db/schema";
+import { actionRateLimit, classroom, companionAudio, learningMessage, learningSession, usageEvent } from "@/db/schema";
+import { istanbulDate } from "@/lib/analytics";
 import { COMPANION_LIMITS } from "@/lib/companion-config";
+import { DEFAULT_PLATFORM_POLICY } from "@/lib/usage";
 import { parseWav } from "@/lib/wav";
 import { setAiEnabledAction } from "@/server/actions/classrooms";
 import { count, createClassroom, createUser, enroll, getRequest, params, talkRequest, wavFile } from "./helpers";
@@ -202,13 +204,15 @@ describe("POST /api/companion/talk — students", () => {
     const limited = await json(await talk(talkRequest({ classroomId: open.id, text: "x" })));
     expect([limited.status, limited.body.error.code]).toEqual([429, "RATE_LIMITED"]);
 
-    // Every counter of a request is incremented, so the class counter already exists.
-    await db
-      .insert(actionRateLimit)
-      .values({ key: `companion:class-day:${open.id}`, count: COMPANION_LIMITS.classroomPerDay, windowStart: now })
-      .onConflictDoUpdate({ target: actionRateLimit.key, set: { count: COMPANION_LIMITS.classroomPerDay } });
+    // The class's daily budget (Phase 7A: metered per Istanbul day; platform default 400 messages).
+    const day = istanbulDate(new Date());
+    const classBudget = DEFAULT_PLATFORM_POLICY.defaults.classMessagesPerDay;
+    await db.insert(usageEvent).values(
+      Array.from({ length: classBudget }, () => ({ userId: alice.id, classroomId: open.id, purpose: "student" as const, day })),
+    );
     signInAs(bob);
-    expect((await talk(talkRequest({ classroomId: open.id, text: "x" }))).status).toBe(429);
+    const classLimited = await json(await talk(talkRequest({ classroomId: open.id, text: "x" })));
+    expect([classLimited.status, classLimited.body.error.message]).toEqual([429, expect.stringMatching(/Sınıfın bugünkü/)]);
     expect(await count("learning_message")).toBe(0);
   });
 

@@ -7,6 +7,7 @@ import {
   type Reply,
   type ReplyInput,
   buildReplyRequest,
+  estimateTokens,
   interpretReply,
   replyEmotions,
   replySchema,
@@ -31,9 +32,13 @@ export async function generateReply(input: ReplyInput): Promise<Reply> {
     const seen = input.image
       ? " Gönderdiğin görseli de aldım; el yazısının ya da bir kısmın net olmadığı yerde sana söyleyeceğim."
       : "";
+    const text = `Simülasyon yanıtı: bu konuşmadaki ${turn}. mesajını aldım.${seen}`;
+    const images = [input.image, ...input.history.map((m) => m.image)].filter((i) => i != null);
     return {
-      text: `Simülasyon yanıtı: bu konuşmadaki ${turn}. mesajını aldım.${seen}`,
+      text,
       emotion: normalizeEmotion(["happy", "neutral", "angry"][turn % 3], emotions),
+      // No provider call, so no provider numbers: an estimate from the request size.
+      usage: estimateTokens(buildReplyRequest(input, replySchema(emotions)), text, images),
     };
   }
 
@@ -49,7 +54,12 @@ export async function generateReply(input: ReplyInput): Promise<Reply> {
     if (response.stop_reason === "refusal") {
       console.warn(`[robot-llm] request declined (category: ${response.stop_details?.category ?? "unknown"}); not retried`);
     }
-    return interpretReply(response, schema, emotions);
+    const measured = {
+      inputTokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
+      outputTokens: usage.output_tokens,
+      measured: true,
+    };
+    return { ...interpretReply(response, schema, emotions), usage: measured };
   } catch (error) {
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
       console.error("[robot-llm] credentials rejected", error.status);

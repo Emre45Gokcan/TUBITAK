@@ -72,7 +72,11 @@ export async function resolveCompanionAccess(
   return { purpose: "preview", user, classroom: row };
 }
 
-/** Each turn may cost an STT, a Claude and a TTS call; counts per user and per class. */
+/**
+ * Platform anti-abuse limits per user (bursts, and a daily cap across all classes). The class's
+ * own daily budgets (messages, voice, photos; teacher-configurable within the platform policy)
+ * are checked separately against the usage meter (server/usage/meter.ts).
+ */
 export async function requireCompanionRateLimit(access: CompanionAccess) {
   const { user } = access;
   const limits =
@@ -80,11 +84,6 @@ export async function requireCompanionRateLimit(access: CompanionAccess) {
       ? [
           { key: `companion:user:${user.id}`, max: COMPANION_LIMITS.userPer10Min, windowSeconds: 600 },
           { key: `companion:user-day:${user.id}`, max: COMPANION_LIMITS.userPerDay, windowSeconds: 86_400 },
-          {
-            key: `companion:class-day:${access.classroom.id}`,
-            max: COMPANION_LIMITS.classroomPerDay,
-            windowSeconds: 86_400,
-          },
         ]
       : [
           { key: `companion:preview:${user.id}`, max: COMPANION_LIMITS.previewPer10Min, windowSeconds: 600 },
@@ -95,18 +94,13 @@ export async function requireCompanionRateLimit(access: CompanionAccess) {
   }
 }
 
-/** A message with a photo costs more (image tokens, storage): separate daily caps on top of the above. */
+/** A message with a photo costs more (image tokens, storage): a per-user daily cap across all classes. */
 export async function requireCompanionImageRateLimit(access: CompanionAccess) {
   const { user } = access;
   const limits =
     access.purpose === "student"
       ? [
           { key: `companion:image-day:${user.id}`, max: COMPANION_LIMITS.imagesPerUserDay, windowSeconds: 86_400 },
-          {
-            key: `companion:image-class-day:${access.classroom.id}`,
-            max: COMPANION_LIMITS.imagesPerClassroomDay,
-            windowSeconds: 86_400,
-          },
         ]
       : [{ key: `companion:preview-image-day:${user.id}`, max: COMPANION_LIMITS.previewImagesPerDay, windowSeconds: 86_400 }];
   if (!(await withinRateLimits(limits))) {

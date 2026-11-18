@@ -2,6 +2,7 @@ import { relations } from "drizzle-orm";
 import {
   boolean,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   smallint,
@@ -10,6 +11,9 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+// Relative imports: drizzle-kit loads schema files without the "@/" path alias.
+import type { SupportRules } from "../../lib/assessment";
+import type { UsageLimitOverrides } from "../../lib/usage";
 import { user } from "./auth";
 
 export const classroom = pgTable(
@@ -43,6 +47,13 @@ export const classroom = pgTable(
     personalizationEnabled: boolean("personalization_enabled").default(false).notNull(),
     /** Days assessment results are kept after their assessment date; null uses ASSESSMENT_RETENTION_DAYS. */
     assessmentRetentionDays: smallint("assessment_retention_days"),
+    /**
+     * The class's own daily web robot budgets (Phase 7A), only the keys the teacher set; others use
+     * the platform policy. Never enforced above the platform ceiling (see src/lib/usage.ts).
+     */
+    usageLimits: jsonb("usage_limits").$type<UsageLimitOverrides>().default({}).notNull(),
+    /** The class's tuning of the support-suggestion rule (within SUPPORT_RULE_BOUNDS). */
+    supportRules: jsonb("support_rules").$type<Partial<SupportRules>>().default({}).notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })

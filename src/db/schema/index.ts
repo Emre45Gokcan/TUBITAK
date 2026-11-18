@@ -8,3 +8,4 @@ export * from "./personas";
 export * from "./privacy";
 export * from "./robots";
 export * from "./security";
+export * from "./usage";

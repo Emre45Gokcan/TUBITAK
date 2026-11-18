@@ -6,7 +6,13 @@ import { z } from "zod";
 import { EMOTION_LABELS, type RobotEmotion, normalizeEmotion } from "@/lib/robot-config";
 
 /** A cleaned photo (see server/images/process.ts) sent to Claude as an image block. */
-export type ReplyImage = { data: Uint8Array; mediaType: "image/jpeg" | "image/png" | "image/webp" };
+export type ReplyImage = {
+  data: Uint8Array;
+  mediaType: "image/jpeg" | "image/png" | "image/webp";
+  /** Pixel size, for usage estimates only. */
+  width?: number;
+  height?: number;
+};
 export type HistoryMessage = {
   role: "user" | "assistant";
   content: string;
@@ -15,7 +21,12 @@ export type HistoryMessage = {
   /** A photo was sent with this message but is not included in this request. */
   hadImage?: boolean;
 };
-export type Reply = { text: string; emotion: RobotEmotion };
+/**
+ * Tokens of one Claude call. `measured`: the provider's own numbers (response.usage); otherwise an
+ * estimate from the request size (development mock), never presented as a provider charge.
+ */
+export type TokenUsage = { inputTokens: number; outputTokens: number; measured: boolean };
+export type Reply = { text: string; emotion: RobotEmotion; usage?: TokenUsage };
 /** "robot": the physical robot (speaker + LCD). "web": the web robot students use in the browser. */
 export type ReplyChannel = "robot" | "web";
 export type ReplyInput = {
@@ -151,4 +162,33 @@ export function interpretReply(
   const parsed = schema.safeParse(response.parsed_output);
   if (!parsed.success || !parsed.data.text.trim()) return FALLBACK_REPLY;
   return { text: parsed.data.text.trim(), emotion: normalizeEmotion(parsed.data.emotion, emotions) };
+}
+
+/** Rough image tokens (Anthropic's rule of thumb: width × height / 750). */
+const IMAGE_TOKEN_DIVISOR = 750;
+/** Conservative characters per token for Turkish text. */
+const CHARS_PER_TOKEN = 3;
+
+/**
+ * An estimate of the tokens of one request and its reply, for usage display when the provider's
+ * numbers are not available. It ignores thinking tokens and prompt caching.
+ */
+export function estimateTokens(
+  request: { system: string; messages: Anthropic.MessageParam[] },
+  replyText: string,
+  imageSizes: { width?: number; height?: number }[] = [],
+): TokenUsage {
+  let chars = request.system.length;
+  for (const message of request.messages) {
+    if (typeof message.content === "string") chars += message.content.length;
+    else for (const block of message.content) if (block.type === "text") chars += block.text.length;
+  }
+  // Unknown sizes count as a full-size photo (1568 × 1176 px).
+  const images = imageSizes.reduce((sum, i) => sum + Math.ceil(((i.width ?? 1568) * (i.height ?? 1176)) / IMAGE_TOKEN_DIVISOR), 0);
+  return {
+    inputTokens: Math.ceil(chars / CHARS_PER_TOKEN) + images,
+    // Structured output wraps the text in {"text": …, "emotion": …}.
+    outputTokens: Math.ceil(replyText.length / CHARS_PER_TOKEN) + 20,
+    measured: false,
+  };
 }

@@ -189,6 +189,7 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
       revision: assignment.revision,
       imagesEnabled: assignment.imagesEnabled,
       personalization: assignment.personalization,
+      chatEnabled: assignment.chatEnabled,
       personaConfig: personaVersion.config,
       classroom: {
         id: classroom.id,
@@ -219,7 +220,7 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
   row.classroom.transcriptAccess = transcriptAccessAllowed() && row.classroom.transcriptAccess;
   const { personaConfig, ...assignmentRow } = row;
   const config = personaConfigSchema.parse(personaConfig);
-  const available = webRobotEnabled() && row.classroom.aiEnabled && !row.classroom.archivedAt;
+  const available = webRobotEnabled() && row.classroom.aiEnabled && !row.classroom.archivedAt && row.chatEnabled;
   const base = {
     ...assignmentRow,
     persona: { name: config.character.name, description: config.character.description, avatar: config.character.avatar },

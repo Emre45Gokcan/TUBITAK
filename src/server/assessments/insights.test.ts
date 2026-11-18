@@ -62,21 +62,34 @@ describe("supportSuggestions", () => {
     expect(supportSuggestions([result("a", "Eğim", 30, "2026-10-01"), result("a", "Eğim", 60, "2026-10-15")])).toEqual([]);
   });
 
-  it("suggests a class review when enough students' latest results average low, using latest results only", () => {
+  it("suggests a class review when at least five students' latest results average low, using latest results only", () => {
     const rows = [
       result("a", "Eğim", 90, "2026-09-01"),
       result("a", "Eğim", 40, "2026-10-01"),
-      result("b", "Eğim", 50, "2026-10-01"),
-      result("c", "Eğim", 60, "2026-10-01"),
+      ...["b", "c", "d", "e"].map((id) => result(id, "Eğim", 50, "2026-10-01")),
     ];
     const suggestions = supportSuggestions(rows);
     expect(suggestions).toHaveLength(1);
     expect(suggestions[0]).toMatchObject({ scope: "class", student: null });
-    expect(suggestions[0].reason).toMatch(/3 öğrencinin .* ortalaması %50/);
-    expect(suggestions[0].evidence.map((e) => e.studentId).sort()).toEqual(["a", "b", "c"]);
+    expect(suggestions[0].reason).toMatch(/5 öğrencinin .* ortalaması %48 \(kural: en az 5 öğrenci/);
+    expect(suggestions[0].evidence.map((e) => e.studentId).sort()).toEqual(["a", "b", "c", "d", "e"]);
   });
 
-  it("needs results from enough students for a class suggestion", () => {
-    expect(supportSuggestions([result("a", "Eğim", 10, "2026-10-01"), result("b", "Eğim", 10, "2026-10-01")])).toEqual([]);
+  it("needs results from at least five students for a class suggestion by default", () => {
+    const four = ["a", "b", "c", "d"].map((id) => result(id, "Eğim", 10, "2026-10-01"));
+    expect(supportSuggestions(four)).toEqual([]);
+  });
+
+  it("follows a class's own rules", () => {
+    const rows = [
+      ...["a", "b", "c", "d", "e"].map((id) => result(id, "Eğim", 65, "2026-10-01")),
+      result("a", "Eğim", 55, "2026-10-08"),
+    ];
+    expect(supportSuggestions(rows)).toEqual([]);
+    const strict = { studentMinResults: 2, studentBelowPercent: 70, classMinStudents: 5, classBelowPercent: 70 };
+    expect(supportSuggestions(rows, strict).map((s) => [s.scope, s.student?.id ?? null])).toEqual([
+      ["class", null],
+      ["student", "a"],
+    ]);
   });
 });

@@ -82,7 +82,7 @@ src/
     (app)/                    signed-in area with header
       panel/                  role-based redirect
       admin/                  overview + pending teachers, kullanicilar, siniflar, robotlar
-      ogretmen/               my classes, siniflar/yeni, siniflar/[id], siniflar/[id]/duzenle, siniflar/[id]/robot, siniflar/[id]/odevler/, siniflar/[id]/olcme/ (results), personalar/
+      ogretmen/               my classes, siniflar/yeni, siniflar/[id], siniflar/[id]/duzenle, siniflar/[id]/robot, siniflar/[id]/odevler/, siniflar/[id]/olcme/ (results), siniflar/[id]/kontrol/ (AI control center), personalar/
       ogrenci/                join with code, my classes, siniflar/[id], siniflar/[id]/odevler/[odevId], robot (web robot: robot/, siniflar/[id]/robot)
       hesap/                  name, password, sign out
     api/auth/[...all]/        Better Auth handler (email links land here)
@@ -102,6 +102,7 @@ src/
     images/                   student photos: validation and clean-up (sharp), private storage, access, deletion queue
     assessments/              result import: bounded .xlsx/.csv reading, row checks, rule-based insights, gates
     personalization/          minimal results context for assignment personas, and its resolution per turn
+    usage/                    usage metering, daily budgets and the platform usage policy
     audit.ts                  append-only audit events
 scripts/                      local-db.ts, seed.ts
 tests/                        db/ (Vitest + local Postgres), e2e/ (Playwright)
@@ -353,6 +354,54 @@ That context is recorded per reply in `personalization_decision` (the record ids
 - **Retention is separate from conversations.** Results are deleted a set number of days after their assessment date: `ASSESSMENT_RETENTION_DAYS`, default 365 (provisional), or the class's own value (admin, 30–1825 days). The 30-day conversation period never applies to them.
 - **Cleanup:** the same cleanup also cancels expired previews and removes old import history.
 - **Platform gate:** import and dashboard are off on Vercel until `ASSESSMENTS_ENABLED=1`.
+
+## Teacher AI control center (Phase 7A)
+
+`/ogretmen/siniflar/[id]/kontrol` (from the class page: *Kontrol merkezini aç*). Only the class's own teacher can open it; anyone else gets 404, and students and admins are redirected. It gathers every AI setting of one class and reuses the existing settings and actions rather than duplicating them:
+
+- **Platform and admin decisions (read-only):**
+  - `WEB_ROBOT_ENABLED`, `STUDENT_IMAGES_ENABLED` (plus private storage), `ASSESSMENTS_ENABLED`, `PERSONALIZATION_ENABLED`;
+  - transcript access, which needs the platform gate *and* an admin's class switch with a recorded basis.
+
+  Teachers can't override any of them.
+- **Chat access:** the class web robot switch and the general-chat switch (the same actions as the class page).
+- **Assignments, personas and help rules:** a table of the class's assignments with their persona version (links to the persona pages), and quick switches.
+  - **Robot chat** (new, `assignment.chat_enabled`, default on): availability only, so no new revision. Students get 403 when it is off; the teacher's preview still works.
+  - **Photos and personalization:** these behave exactly like saving the assignment form (revision check, new revision, `assignment.update` audit).
+  - **Hint limit and answer policy** are shown as what they are: instructions to the model, not guaranteed enforcement.
+- **Personalization:** the class switch (default off) with the gate status. Real-student use stays disabled until school authorization, a legal basis, notices and any consent procedure are documented.
+- **Usage and limits:** measured counts (messages, voice, photos, failed turns, teacher previews: today, 7 and 30 days); today's use per student against the budgets; the limits in force; forms to set budgets and to request higher ones.
+- **Estimated cost:** shown in a separate block labelled "not a provider charge". It is computed from token numbers and assumed list prices (`COST_ASSUMPTIONS` in `src/lib/usage.ts`). Token numbers are the provider's own (`tokens_measured`) when the real API is used, otherwise an estimate from the request size, and the page shows the share of each.
+- **Support suggestions:** the class's rule-based suggestions (not AI, not grades) with a link to their evidence. The rule can be tuned within bounds:
+  - a class suggestion needs at least **5 students** by default and can never use fewer;
+  - student rule: 2–5 results, and 30–70% as the threshold.
+- **Settings history:** recent audit events for the class, its assignments and its limit requests (ids, field names and numbers only).
+
+### Usage budgets (enforced on the server)
+
+Every web robot turn is recorded in `usage_event` before the AI is called. It holds counts and token numbers only, never text. For student turns, the class's daily budgets (Istanbul calendar day) are checked in the same transaction, with the class row locked.
+
+- **Budgets:** messages, voice turns (voice input or a spoken reply) and photo turns, each **per student** and **per class**.
+- **Over budget:** the turn returns 429, nothing is recorded and no AI is called.
+- **Failed turns** still count, since they may have cost.
+- **Teacher previews** are recorded for the usage view but have their own platform limits.
+- **Platform per-user limits stay unchanged:** 20 per 10 minutes, 100 per day across classes, 30 photos per day, and the preview limits. The old rolling per-class counters (400 messages, 150 photos a day) are replaced by the per-class budgets, whose defaults are the same values.
+
+Budgets have three layers, and the strictest wins:
+
+| Layer | Who | Values |
+|---|---|---|
+| Hard maximum | code (`HARD_MAX`) | per-student values equal the platform per-user caps; class values up to 5,000 messages and voice turns, 1,000 photos |
+| Platform policy | admin, `/admin/kullanim` (stored in `platform_setting`) | a **default** and a **ceiling** per budget; defaults: 100 messages, 50 voice, 30 photos per student; 400 messages, 300 voice, 150 photos per class |
+| Class budget | the class's teacher | any value up to the platform default (or up to a value an admin approved); empty = default |
+
+Teachers ask for more through *Daha yüksek sınır iste*: only values above what they may set and within the ceiling, with a reason, one open request per class. An admin approves (values capped by the current ceiling) or rejects with a reason the teacher sees. Lowering a ceiling caps every class at once. All changes are audited with numbers only.
+
+The next modules, source-grounded answers (7B, RAG) and mini assessments with teach-back (7C), are planned in [Docs/phase-7b-7c-plan.md](Docs/phase-7b-7c-plan.md) and not implemented yet.
+
+### Privacy of usage data
+
+Usage records name the student and class but hold no content. They are kept for `USAGE_RETENTION_DAYS` (default 180, provisional), deleted with a completed deletion request (in its scope) and with the account or class, and included in the student's export as daily counts.
 
 ## Privacy notes (read before using real student data)
 

@@ -29,6 +29,8 @@ export type CompanionTalkResult = {
   audio: { id: string; expiresAt: Date } | null;
   /** The stored photo of the student's message (null for previews: their photos are never stored). */
   imageId: string | null;
+  /** What the turn used (no content), for the usage meter. */
+  metering: Awaited<ReturnType<typeof runTurn>>["metering"] & { model: string };
 };
 
 /** The assignment a student turn runs under (from the database, never from the request). */
@@ -60,7 +62,13 @@ async function ownedSession(access: StudentAccess, sessionId: string, assignment
  */
 async function loadSessionHistory(sessionId: string, resendLatestImage: boolean): Promise<HistoryMessage[]> {
   const rows = await db
-    .select({ role: learningMessage.role, content: learningMessage.content, imageKey: studentImage.storageKey })
+    .select({
+      role: learningMessage.role,
+      content: learningMessage.content,
+      imageKey: studentImage.storageKey,
+      width: studentImage.width,
+      height: studentImage.height,
+    })
     .from(learningMessage)
     .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
     .where(eq(learningMessage.sessionId, sessionId))
@@ -68,9 +76,11 @@ async function loadSessionHistory(sessionId: string, resendLatestImage: boolean)
     .limit(HISTORY_LIMIT);
   const latestImageKey = resendLatestImage ? rows.find((r) => r.imageKey)?.imageKey : undefined;
   const latestImage = latestImageKey ? await imageStore().get(latestImageKey).catch(() => null) : null;
-  const history: HistoryMessage[] = rows.reverse().map(({ role, content, imageKey }) => {
+  const history: HistoryMessage[] = rows.reverse().map(({ role, content, imageKey, width, height }) => {
     if (!imageKey) return { role, content };
-    if (imageKey === latestImageKey && latestImage) return { role, content, image: { data: latestImage, mediaType: "image/jpeg" } };
+    if (imageKey === latestImageKey && latestImage) {
+      return { role, content, image: { data: latestImage, mediaType: "image/jpeg", width: width ?? undefined, height: height ?? undefined } };
+    }
     return { role, content, hadImage: true };
   });
   while (history[0]?.role === "assistant") history.shift();
@@ -144,7 +154,7 @@ export async function companionTalk(
         },
         speech: request.speak ? "mp3" : null,
         maxRecordingSeconds: COMPANION_MAX_RECORDING_SECONDS,
-        image: image ? { data: image.data, mediaType: image.contentType } : null,
+        image: image ? { data: image.data, mediaType: image.contentType, width: image.width, height: image.height } : null,
       },
       providers,
     );
@@ -215,5 +225,14 @@ export async function companionTalk(
     audio = { id: row.id, expiresAt };
   }
 
-  return { sessionId, sessionRestarted, transcript, text: reply.text, emotion: reply.emotion, audio, imageId };
+  return {
+    sessionId,
+    sessionRestarted,
+    transcript,
+    text: reply.text,
+    emotion: reply.emotion,
+    audio,
+    imageId,
+    metering: { ...turn.metering, model: config.model },
+  };
 }

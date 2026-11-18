@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ASSESSMENT_COLUMNS, IMPORT_STATUS_LABELS, SUPPORT_RULES } from "@/lib/assessment";
+import { ASSESSMENT_COLUMNS, IMPORT_STATUS_LABELS } from "@/lib/assessment";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import { cn } from "@/lib/utils";
@@ -228,10 +228,14 @@ async function Assessments({ params, searchParams }: Params) {
               </CardTitle>
               <CardDescription>
                 Sabit bir kuralla hesaplanır, yapay zekâ kullanılmaz ve bir not ya da değerlendirme değildir. Öğrenci için:
-                bir konuda en az {SUPPORT_RULES.studentMinResults} sonuç ve son ikisi %{SUPPORT_RULES.studentBelowPercent}{" "}
-                altı. Sınıf için: en az {SUPPORT_RULES.classMinStudents} öğrencinin son sonuçlarının ortalaması %
-                {SUPPORT_RULES.classBelowPercent} altı. Tek bir düşük sonuç öneri oluşturmaz. Her önerinin altında
-                dayandığı sonuçlar vardır.
+                bir konuda en az {data.rules.studentMinResults} sonuç ve son ikisi %{data.rules.studentBelowPercent}{" "}
+                altı. Sınıf için: en az {data.rules.classMinStudents} öğrencinin son sonuçlarının ortalaması %
+                {data.rules.classBelowPercent} altı. Tek bir düşük sonuç öneri oluşturmaz. Her önerinin altında
+                dayandığı sonuçlar vardır. Kuralı{" "}
+                <Link href={`/ogretmen/siniflar/${data.classroom.id}/kontrol#destek`} className="underline underline-offset-2">
+                  kontrol merkezinden
+                </Link>{" "}
+                ayarlayabilirsiniz.
               </CardDescription>
             </CardHeader>
             <CardContent>

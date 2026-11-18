@@ -1,6 +1,14 @@
 // Summaries and support suggestions from recorded results. Pure and deterministic: no AI, no
 // guessing. Every suggestion carries the results it is based on.
-import { RESULT_RANGES, type ResultRange, SUPPORT_RULES, percentOf, resultRange, textKey } from "@/lib/assessment";
+import {
+  DEFAULT_SUPPORT_RULES,
+  RESULT_RANGES,
+  type ResultRange,
+  type SupportRules,
+  percentOf,
+  resultRange,
+  textKey,
+} from "@/lib/assessment";
 
 export type ResultRow = {
   id: string;
@@ -72,23 +80,24 @@ export function summarizeTopics(results: ResultRow[]): TopicSummary[] {
 }
 
 /**
- * Where extra support may help, by the fixed rules in SUPPORT_RULES. A single low result is
- * never enough; the class rule looks at each student's latest result only.
+ * Where extra support may help, by the class's rules (DEFAULT_SUPPORT_RULES unless the teacher
+ * tuned them). A single low result is never enough; the class rule looks at each student's latest
+ * result only.
  */
-export function supportSuggestions(results: ResultRow[]): Suggestion[] {
+export function supportSuggestions(results: ResultRow[], rules: SupportRules = DEFAULT_SUPPORT_RULES): Suggestion[] {
   const suggestions: Suggestion[] = [];
 
   for (const rows of groupBy(results, topicId).values()) {
     const latest = [...groupBy(rows, (r) => r.studentId).values()].map((list) => [...list].sort(byDate).at(-1)!);
-    if (latest.length >= SUPPORT_RULES.classMinStudents) {
+    if (latest.length >= rules.classMinStudents) {
       const mean = average(latest.map((r) => percentOf(r.score, r.maxScore)));
-      if (mean < SUPPORT_RULES.classBelowPercent) {
+      if (mean < rules.classBelowPercent) {
         suggestions.push({
           scope: "class",
           subject: rows[0].subject,
           topic: latest[0].topic,
           student: null,
-          reason: `${latest.length} öğrencinin bu konudaki son sonuçlarının ortalaması %${mean} (kural: en az ${SUPPORT_RULES.classMinStudents} öğrenci ve ortalama %${SUPPORT_RULES.classBelowPercent} altı).`,
+          reason: `${latest.length} öğrencinin bu konudaki son sonuçlarının ortalaması %${mean} (kural: en az ${rules.classMinStudents} öğrenci ve ortalama %${rules.classBelowPercent} altı).`,
           evidence: latest.sort(byDate).map(withPercent),
         });
       }
@@ -96,16 +105,16 @@ export function supportSuggestions(results: ResultRow[]): Suggestion[] {
   }
 
   for (const rows of groupBy(results, (r) => `${r.studentId}|${topicId(r)}`).values()) {
-    if (rows.length < SUPPORT_RULES.studentMinResults) continue;
+    if (rows.length < rules.studentMinResults) continue;
     const sorted = [...rows].sort(byDate);
     const lastTwo = sorted.slice(-2).map(withPercent);
-    if (lastTwo.every((r) => r.percent < SUPPORT_RULES.studentBelowPercent)) {
+    if (lastTwo.every((r) => r.percent < rules.studentBelowPercent)) {
       suggestions.push({
         scope: "student",
         subject: sorted[0].subject,
         topic: sorted.at(-1)!.topic,
         student: { id: sorted[0].studentId, name: sorted[0].studentName },
-        reason: `Son iki sonuç %${lastTwo[0].percent} ve %${lastTwo[1].percent} (kural: en az ${SUPPORT_RULES.studentMinResults} sonuç ve son ikisi %${SUPPORT_RULES.studentBelowPercent} altı).`,
+        reason: `Son iki sonuç %${lastTwo[0].percent} ve %${lastTwo[1].percent} (kural: en az ${rules.studentMinResults} sonuç ve son ikisi %${rules.studentBelowPercent} altı).`,
         evidence: sorted.map(withPercent),
       });
     }

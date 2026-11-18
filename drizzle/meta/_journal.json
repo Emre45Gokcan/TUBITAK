@@ -71,6 +71,13 @@
       "when": 1794334485665,
       "tag": "0009_assessments_personalization",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795006302700,
+      "tag": "0010_control_center",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_ASSESSMENT_RETENTION_DAYS,
+  DEFAULT_SUPPORT_RULES,
   assessmentKey,
+  normalizeSupportRules,
   parseAssessmentRetentionDays,
   percentOf,
   resultRange,
@@ -41,5 +43,14 @@ describe("assessment helpers", () => {
     expect(parseAssessmentRetentionDays("29")).toBe(DEFAULT_ASSESSMENT_RETENTION_DAYS);
     expect(parseAssessmentRetentionDays("1825")).toBe(1825);
     expect(parseAssessmentRetentionDays("abc")).toBe(DEFAULT_ASSESSMENT_RETENTION_DAYS);
+  });
+
+  it("support rules default to five students for class suggestions and stay within bounds", () => {
+    expect(DEFAULT_SUPPORT_RULES.classMinStudents).toBe(5);
+    expect(normalizeSupportRules({ classMinStudents: 3, studentBelowPercent: 65, studentMinResults: 9, classBelowPercent: 2.5 })).toEqual({
+      ...DEFAULT_SUPPORT_RULES,
+      studentBelowPercent: 65,
+    });
+    expect(normalizeSupportRules({ classMinStudents: 12 }).classMinStudents).toBe(12);
   });
 });

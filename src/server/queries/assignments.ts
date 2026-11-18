@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
 import {
@@ -9,6 +9,7 @@ import {
   enrollment,
   learningMessage,
   learningSession,
+  messageSource,
   persona,
   personaVersion,
   studentImage,
@@ -20,6 +21,7 @@ import { uuidSchema } from "@/lib/validation";
 import { personalizationAllowed } from "@/server/assessments/config";
 import { webRobotEnabled } from "@/server/companion/config";
 import { studentImagesEnabled } from "@/server/images/config";
+import { resourcesEnabled } from "@/server/resources/storage";
 import { transcriptAccessAllowed } from "@/server/privacy/config";
 import { manageableBy } from "@/server/queries/classrooms";
 import { requireRole } from "@/server/session";
@@ -190,6 +192,7 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
       imagesEnabled: assignment.imagesEnabled,
       personalization: assignment.personalization,
       chatEnabled: assignment.chatEnabled,
+      sourcesMode: assignment.sourcesMode,
       personaConfig: personaVersion.config,
       classroom: {
         id: classroom.id,
@@ -230,6 +233,8 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
     // Students are told whenever their results may shape the robot's help here.
     personalizationActive:
       available && personalizationAllowed() && row.classroom.personalizationEnabled && row.personalization === "topic",
+    // Students are told whenever the robot may use their teacher's materials here.
+    sourcesActive: available && resourcesEnabled() && row.sourcesMode !== "off",
   };
   if (!available) return { ...base, session: null };
 
@@ -266,5 +271,26 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
         .reverse()
         .map(({ imageId, ...m }) => ({ ...m, image: imageId ? { src: `/api/companion/images/${imageId}` } : null }))
     : [];
-  return { ...base, session: latest ? { id: latest.id, messages } : null };
+  // Sources the shown replies cited (only cited ones; never files or URLs).
+  const cited = messages.length
+    ? await db
+        .select({
+          messageId: messageSource.messageId,
+          label: messageSource.label,
+          title: messageSource.title,
+          page: messageSource.page,
+          heading: messageSource.heading,
+          excerpt: messageSource.excerpt,
+        })
+        .from(messageSource)
+        .where(and(inArray(messageSource.messageId, messages.map((m) => m.id)), eq(messageSource.cited, true)))
+        .orderBy(asc(messageSource.label))
+    : [];
+  const withSources = messages.map((m) => {
+    const sources = cited
+      .filter((c) => c.messageId === m.id)
+      .map(({ label, title, page, heading, excerpt }) => ({ label, title, page, heading, excerpt }));
+    return sources.length ? { ...m, sources } : m;
+  });
+  return { ...base, session: latest ? { id: latest.id, messages: withSources } : null };
 }

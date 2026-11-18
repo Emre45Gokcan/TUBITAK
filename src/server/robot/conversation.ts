@@ -32,17 +32,27 @@ export async function generateReply(input: ReplyInput): Promise<Reply> {
     const seen = input.image
       ? " Gönderdiğin görseli de aldım; el yazısının ya da bir kısmın net olmadığı yerde sana söyleyeceğim."
       : "";
-    const text = `Simülasyon yanıtı: bu konuşmadaki ${turn}. mesajını aldım.${seen}`;
+    // With sources, the mock cites the first chunk with a "[K1]" marker in the text and also an id
+    // that wasn't retrieved, so tests can see that markers are stripped and invented ids dropped.
+    const first = input.sources?.[0];
+    const sourced = !input.sources
+      ? ""
+      : first
+        ? ` Öğretmeninin kaynaklarından “${first.title}” bölümünü kullandım [${first.id}].`
+        : " Öğretmeninin kaynaklarında bu soruyla eşleşen bir bölüm bulamadım.";
+    const text = `Simülasyon yanıtı: bu konuşmadaki ${turn}. mesajını aldım.${seen}${sourced}`;
     const images = [input.image, ...input.history.map((m) => m.image)].filter((i) => i != null);
+    const sourceIds = input.sources?.map((s) => s.id) ?? [];
     return {
       text,
       emotion: normalizeEmotion(["happy", "neutral", "angry"][turn % 3], emotions),
       // No provider call, so no provider numbers: an estimate from the request size.
-      usage: estimateTokens(buildReplyRequest(input, replySchema(emotions)), text, images),
+      usage: estimateTokens(buildReplyRequest(input, replySchema(emotions, sourceIds)), text, images),
+      ...(input.sources ? { sources: [...(first ? [first.id] : []), "K99"] } : {}),
     };
   }
 
-  const schema = replySchema(emotions);
+  const schema = replySchema(emotions, input.sources?.map((s) => s.id) ?? []);
   try {
     const response = await anthropic().messages.parse(buildReplyRequest(input, schema));
     const { usage } = response;

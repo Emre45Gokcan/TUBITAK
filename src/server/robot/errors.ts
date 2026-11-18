@@ -10,6 +10,7 @@ export type RobotErrorCode =
   | "PAYLOAD_TOO_LARGE"
   | "INVALID_AUDIO"
   | "INVALID_IMAGE"
+  | "INVALID_FILE"
   | "IMAGES_DISABLED"
   | "INVALID_INPUT"
   | "NOT_FOUND"

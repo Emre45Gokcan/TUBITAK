@@ -3,6 +3,7 @@ import { ROBOT_EMOTIONS } from "@/lib/robot-config";
 import { encodeWav, toneWav } from "@/lib/wav";
 import { RobotApiError } from "./errors";
 import { FALLBACK_REPLY, type Reply, type ReplyInput } from "./reply-format";
+import type { SourceChunk } from "./sources";
 import { DIDNT_HEAR, type TurnConfig, type TurnProviders, runTurn } from "./turn";
 
 const config: TurnConfig = {
@@ -41,6 +42,7 @@ describe("runTurn", () => {
       speech: { data: new Uint8Array([1, 2, 3]), contentType: "audio/mpeg" },
       // The fake provider reports no tokens; 1.5 s were transcribed; the reply was spoken.
       metering: { tokens: null, recordingSeconds: 1.5, spokenChars: "Harika bir soru!".length },
+      sources: null,
     });
     expect(providers.generateReply).toHaveBeenCalledWith(
       expect.objectContaining({ channel: "web", history, userText: "Türev nedir?" }),
@@ -86,6 +88,7 @@ describe("runTurn", () => {
       reply: DIDNT_HEAR,
       speech: null,
       metering: { tokens: null, recordingSeconds: null, spokenChars: null },
+      sources: null,
     });
     expect(providers.transcribe).not.toHaveBeenCalled();
     expect(providers.generateReply).not.toHaveBeenCalled();
@@ -142,6 +145,55 @@ describe("runTurn", () => {
     const result = await runTurn({ ...base, input: { kind: "text", text: "Merhaba" } }, providers);
     expect(result.metering).toEqual({ tokens: usage, recordingSeconds: null, spokenChars: null });
     expect(result.reply).toEqual({ text: "Tamam", emotion: "neutral" });
+  });
+
+  describe("with sources (assignment chat, Phase 7B)", () => {
+    const chunk = (id: string): SourceChunk => ({
+      id,
+      resourceId: "00000000-0000-4000-8000-000000000001",
+      resourceVersion: 1,
+      title: "Işık notları",
+      page: 2,
+      heading: null,
+      content: "Kırılma indisi n = c / v.",
+      excerpt: "Kırılma indisi n = c / v.",
+    });
+
+    it("retrieves after speech-to-text with the history, keeps only retrieved citations, strips markers before speaking", async () => {
+      const providers = fakeProviders({ text: "Kırılma indisi ışığın hız oranıdır [K1].", emotion: "neutral", sources: ["K1", "K7", "K1"] });
+      const history = [{ role: "user" as const, content: "Işık kırılması" }];
+      const retrieve = vi.fn(async () => [chunk("K1"), chunk("K2")]);
+      const result = await runTurn(
+        { ...base, input: { kind: "voice", wav: toneWav(1) }, loadHistory: async () => history, speech: "mp3", retrieve },
+        providers,
+      );
+      expect(retrieve).toHaveBeenCalledWith("Türev nedir?", history);
+      const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
+      expect(request.sources?.map((s) => s.id)).toEqual(["K1", "K2"]);
+      expect(result.sources?.cited.map((c) => c.id)).toEqual(["K1"]);
+      expect(result.sources?.dropped).toBe(1);
+      expect(result.reply.text).toBe("Kırılma indisi ışığın hız oranıdır.");
+      expect(providers.synthesize).toHaveBeenCalledWith("Kırılma indisi ışığın hız oranıdır.", "nova", "neutral", "mp3", "tr");
+    });
+
+    it("with nothing retrieved, no citation survives (an invented id is dropped)", async () => {
+      const providers = fakeProviders({ text: "Kaynaklarda bulamadım.", emotion: "neutral", sources: ["K1"] });
+      const result = await runTurn({ ...base, input: { kind: "text", text: "Mitoz nedir?" }, retrieve: async () => [] }, providers);
+      const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
+      expect(request.sources).toEqual([]);
+      expect(result.sources).toEqual({ retrieved: [], cited: [], dropped: 1 });
+    });
+
+    it("a silent recording retrieves nothing; without `retrieve` the request has no sources field", async () => {
+      const retrieve = vi.fn(async () => [chunk("K1")]);
+      await runTurn({ ...base, input: { kind: "voice", wav: toneWav(0.1) }, retrieve }, fakeProviders());
+      expect(retrieve).not.toHaveBeenCalled();
+      const providers = fakeProviders();
+      const result = await runTurn({ ...base, input: { kind: "text", text: "Merhaba" } }, providers);
+      const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
+      expect(request).not.toHaveProperty("sources");
+      expect(result.sources).toBeNull();
+    });
   });
 
   it("passes the refusal fallback through unchanged (no retry)", async () => {

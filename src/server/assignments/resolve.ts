@@ -3,6 +3,7 @@ import { and, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { assignment, classroom, personaVersion } from "@/db/schema";
 import type { PersonalizationMode } from "@/lib/assessment";
+import type { SourcesMode } from "@/lib/resources";
 import { assignmentPolicySchema } from "@/lib/assignment";
 import { type PersonaAvatar, personaConfigSchema } from "@/lib/persona";
 import { uuidSchema } from "@/lib/validation";
@@ -14,12 +15,16 @@ import { assignmentTurnConfig } from "./prompt";
 
 export type ResolvedAssignment = {
   id: string;
+  /** The assignment's class (from its row). */
+  classroomId: string;
   revision: number;
   personaVersionId: string;
   personaLabel: string;
   avatar: PersonaAvatar;
   /** The teacher allows photos in this assignment (the platform gate is checked separately). */
   imagesEnabled: boolean;
+  /** Teacher's resources for source-grounded answers (Phase 7B; the platform gate is checked separately). */
+  sourcesMode: SourcesMode;
   /** Assignment and class settings for results-based help (the platform gate is checked separately). */
   personalization: { mode: PersonalizationMode; classEnabled: boolean; subject: string; topic: string };
   turnConfig: TurnConfig;
@@ -49,6 +54,8 @@ export async function resolveAssignmentForTalk(access: CompanionAccess, assignme
   const [row] = await db
     .select({
       id: assignment.id,
+      classroomId: assignment.classroomId,
+      sourcesMode: assignment.sourcesMode,
       title: assignment.title,
       instructions: assignment.instructions,
       subject: assignment.subject,
@@ -80,6 +87,8 @@ export async function resolveAssignmentForTalk(access: CompanionAccess, assignme
 
   return {
     id: row.id,
+    classroomId: row.classroomId,
+    sourcesMode: row.sourcesMode,
     revision: row.revision,
     personaVersionId: row.personaVersionId,
     personaLabel: config.data.character.name,

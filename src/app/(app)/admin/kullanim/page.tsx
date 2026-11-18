@@ -38,7 +38,10 @@ async function UsageAdmin() {
       <Card>
         <CardHeader>
           <CardTitle>Son 30 gün</CardTitle>
-          <CardDescription>Sayılar ölçülür; maliyet liste fiyatı varsayımlarıyla tahmin edilir ve sağlayıcı faturası değildir.</CardDescription>
+          <CardDescription>
+            Sayılar ölçülür. Maliyet, doğrulanmamış liste fiyatı varsayımlarıyla yapılan bir tahmindir ve sağlayıcı
+            faturası değildir.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4" data-testid="platform-usage">
@@ -57,7 +60,7 @@ async function UsageAdmin() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Tahmini maliyet</dt>
+              <dt className="text-xs text-muted-foreground">Tahmini maliyet (doğrulanmamış)</dt>
               <dd className="text-xl font-semibold tabular-nums">~{formatUsd(month.student.estimatedCost + month.preview.estimatedCost)}</dd>
             </div>
           </dl>

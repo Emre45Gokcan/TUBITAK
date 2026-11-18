@@ -5,6 +5,7 @@ import { type RobotEmotion, normalizeEmotion } from "@/lib/robot-config";
 import { parseWav } from "@/lib/wav";
 import { RobotApiError } from "./errors";
 import type { HistoryMessage, Reply, ReplyChannel, ReplyImage, ReplyInput, TokenUsage } from "./reply-format";
+import { type SourceChunk, stripSourceMarkers, validateCitations } from "./sources";
 import type { Speech, SpeechFormat } from "./speech";
 
 export type SpeechLanguage = "tr" | "en";
@@ -39,6 +40,11 @@ export type TurnResult = {
   reply: Reply;
   /** Null when no speech was requested. */
   speech: Speech | null;
+  /**
+   * Null unless the turn used sources: what the server retrieved, and what the reply cited
+   * (validated against what was retrieved; `dropped` counts ids that were not).
+   */
+  sources: { retrieved: SourceChunk[]; cited: SourceChunk[]; dropped: number } | null;
   /** What the turn used, for usage metering (no content). */
   metering: {
     /** Null when Claude wasn't called (e.g. a silent recording). */
@@ -76,6 +82,11 @@ export async function runTurn(
     maxRecordingSeconds: number;
     /** Web robot: a photo sent with this message (the message may then have no text). */
     image?: ReplyImage | null;
+    /**
+     * Web robot assignments with sources on: finds the chunks for this message (called after
+     * speech-to-text, with the history for follow-up questions). Never set for the physical robot.
+     */
+    retrieve?: (text: string, history: HistoryMessage[]) => Promise<SourceChunk[]>;
   },
   providers: TurnProviders,
 ): Promise<TurnResult> {
@@ -95,16 +106,27 @@ export async function runTurn(
 
   const image = options.image ?? null;
   let reply = DIDNT_HEAR;
+  let sources: TurnResult["sources"] = null;
   if (transcript || image) {
+    const history = await options.loadHistory();
+    const retrieved = options.retrieve ? await options.retrieve(transcript, history) : null;
     reply = await providers.generateReply({
       channel: config.channel,
       model: config.model,
       personality: config.personality,
       enabledEmotions: config.enabledEmotions,
-      history: await options.loadHistory(),
+      history,
       userText: transcript,
       ...(image ? { image } : {}),
+      ...(retrieved ? { sources: retrieved } : {}),
     });
+    if (retrieved) {
+      // Only chunks retrieved for this turn can be shown as sources; markers leave the spoken text.
+      const { cited, dropped } = validateCitations(reply.sources, retrieved);
+      if (dropped) console.warn(`[robot-sources] dropped ${dropped} citation id(s) that were not retrieved for this turn`);
+      sources = { retrieved, cited, dropped };
+      reply = { ...reply, text: stripSourceMarkers(reply.text) || reply.text };
+    }
   }
   const emotion = normalizeEmotion(reply.emotion, config.enabledEmotions);
   const speech = options.speech
@@ -115,6 +137,7 @@ export async function runTurn(
     transcript,
     reply: { text: reply.text, emotion },
     speech,
+    sources,
     metering: { tokens: reply.usage ?? null, recordingSeconds, spokenChars: speech ? reply.text.length : null },
   };
 }

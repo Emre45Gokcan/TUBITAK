@@ -29,9 +29,11 @@ import {
 } from "@/lib/companion-config";
 import { companionReducer, initialCompanionState, micErrorMessage } from "@/lib/companion-state";
 import type { PersonaAvatar } from "@/lib/persona";
+import type { CitedSource } from "@/lib/resources";
 import { EMOTION_LABELS, type RobotEmotion, normalizeEmotion } from "@/lib/robot-config";
 import { cn } from "@/lib/utils";
 import { RobotFace } from "./robot-face";
+import { SourceList } from "./source-list";
 
 export type ChatMessage = {
   id: string;
@@ -43,6 +45,8 @@ export type ChatMessage = {
   audio?: string | null;
   /** The photo sent with a user message: a local object URL, or /api/companion/images/[id]. */
   image?: { src: string } | null;
+  /** Teacher sources a reply cited (title, page or section, excerpt; validated by the server). */
+  sources?: CitedSource[] | null;
 };
 
 type TalkResponse =
@@ -55,6 +59,7 @@ type TalkResponse =
       emotion: string;
       audioUrl: string | null;
       imageUrl?: string | null;
+      sources?: CitedSource[] | null;
     }
   | { success: false; error: { code: string; message: string } };
 
@@ -221,7 +226,7 @@ export function CompanionChat({
     }
 
     const emotion = normalizeEmotion(body.emotion);
-    const reply: ChatMessage = { id: localId(), role: "assistant", content: body.text, emotion };
+    const reply: ChatMessage = { id: localId(), role: "assistant", content: body.text, emotion, sources: body.sources ?? null };
     const said: ChatMessage[] =
       body.transcript || image
         ? [{ id: localId(), role: "user", content: body.transcript, inputMode: input.kind, image: image ? { src: image.url } : null }]
@@ -523,6 +528,7 @@ export function CompanionChat({
                 </a>
               )}
               {m.content && <span className="whitespace-pre-line break-words">{m.content}</span>}
+              {m.role === "assistant" && m.sources && <SourceList sources={m.sources} />}
               {m.audio && (
                 <Button
                   type="button"

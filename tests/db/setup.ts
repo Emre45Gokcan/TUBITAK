@@ -18,6 +18,11 @@ export const IMAGE_DIRECTORY = mkdtempSync(path.join(os.tmpdir(), "tubitak-db-im
 process.env.IMAGE_STORAGE_DIR = IMAGE_DIRECTORY;
 delete process.env.IMAGE_STORAGE;
 delete process.env.STUDENT_IMAGES_ENABLED;
+// Teachers' resource files: another throwaway folder (never .data/learning-resources).
+export const RESOURCE_DIRECTORY = mkdtempSync(path.join(os.tmpdir(), "tubitak-db-resources-"));
+process.env.RESOURCE_STORAGE_DIR = RESOURCE_DIRECTORY;
+delete process.env.RESOURCE_STORAGE;
+delete process.env.RESOURCES_ENABLED;
 
 // Belt and braces: any request to a paid AI API fails the test.
 const realFetch = globalThis.fetch;
@@ -44,10 +49,12 @@ beforeEach(async () => {
   const { resetDatabase } = await import("./helpers");
   await resetDatabase();
   rmSync(path.join(IMAGE_DIRECTORY, "student-images"), { recursive: true, force: true });
+  rmSync(path.join(RESOURCE_DIRECTORY, "learning-resources"), { recursive: true, force: true });
 });
 
 afterAll(async () => {
   const { pool } = await import("@/db");
   await pool.end();
   rmSync(IMAGE_DIRECTORY, { recursive: true, force: true });
+  rmSync(RESOURCE_DIRECTORY, { recursive: true, force: true });
 });

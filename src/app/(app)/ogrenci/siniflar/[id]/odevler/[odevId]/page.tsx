@@ -1,4 +1,4 @@
-import { LifeBuoyIcon, ShieldCheckIcon, SparklesIcon } from "lucide-react";
+import { BookOpenIcon, LifeBuoyIcon, ShieldCheckIcon, SparklesIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -101,6 +101,16 @@ async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[
                 sonuçlarının kullanılmasına izin verdi. Robota adın ve puanların gönderilmez; yalnızca konu, tarih ve sonuç
                 aralığı (ör. %60-79) gider. Bu bir not ya da değerlendirme değildir. Sonuçlarını Verilerim sayfasında
                 görebilirsin.
+              </AlertDescription>
+            </Alert>
+          )}
+          {a.sourcesActive && (
+            <Alert data-testid="sources-notice">
+              <BookOpenIcon />
+              <AlertDescription>
+                Robot bu ödevde öğretmeninin seçtiği ders materyallerinden yararlanır ve kullandığı bölümü yanıtın altında
+                kısa bir alıntıyla gösterir. Kaynak gösterilmeyen yanıtlar bu materyallere dayanmıyor olabilir; robot da
+                yanılabilir, şüphelendiğinde öğretmenine sor.
               </AlertDescription>
             </Alert>
           )}

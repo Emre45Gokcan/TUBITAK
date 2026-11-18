@@ -1,12 +1,14 @@
 import "server-only";
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { companionAudio, learningMessage, learningSession, personalizationDecision, studentImage } from "@/db/schema";
+import { companionAudio, learningMessage, learningSession, messageSource, personalizationDecision, studentImage } from "@/db/schema";
+import type { CitedSource } from "@/lib/resources";
 import { COMPANION_MAX_RECORDING_SECONDS } from "@/lib/companion-config";
 import { imageStore } from "@/server/images/config";
 import { attachPendingImage, discardPendingImage, storePendingImage } from "@/server/images/lifecycle";
 import type { ProcessedImage } from "@/server/images/process";
 import type { AppliedPersonalization } from "@/server/personalization/resolve";
+import { type SourceScope, retrieveSources } from "@/server/resources/retrieve";
 import { RobotApiError } from "@/server/robot/errors";
 import { aiProviders } from "@/server/robot/providers";
 import type { HistoryMessage, Reply } from "@/server/robot/reply-format";
@@ -31,6 +33,8 @@ export type CompanionTalkResult = {
   imageId: string | null;
   /** What the turn used (no content), for the usage meter. */
   metering: Awaited<ReturnType<typeof runTurn>>["metering"] & { model: string };
+  /** Sources the reply cited (validated), for display; null when the chat doesn't use sources. */
+  sources: CitedSource[] | null;
 };
 
 /** The assignment a student turn runs under (from the database, never from the request). */
@@ -118,6 +122,11 @@ export async function companionTalk(
      * reply (which records, exactly what was sent) so the teacher can see why.
      */
     personalization?: AppliedPersonalization | null;
+    /**
+     * Assignment chat with sources on (student or teacher preview): where retrieval may look,
+     * from the resolved assignment. Previews retrieve too but store nothing.
+     */
+    sources?: SourceScope | null;
   },
   config: TurnConfig = WEB_ROBOT_CONFIG,
   providers: TurnProviders = aiProviders,
@@ -155,6 +164,7 @@ export async function companionTalk(
         speech: request.speak ? "mp3" : null,
         maxRecordingSeconds: COMPANION_MAX_RECORDING_SECONDS,
         image: image ? { data: image.data, mediaType: image.contentType, width: image.width, height: image.height } : null,
+        retrieve: request.sources ? (text, history) => retrieveSources(request.sources!, text, history) : undefined,
       },
       providers,
     );
@@ -190,13 +200,31 @@ export async function companionTalk(
           .returning({ id: learningMessage.id, role: learningMessage.role });
         const said = rows.find((r) => r.role === "user")!;
         const attached = pendingKey && image ? await attachPendingImage(tx, said.id, pendingKey, image) : null;
+        const replyId = rows.find((r) => r.role === "assistant")!.id;
         if (assigned && request.personalization) {
           await tx.insert(personalizationDecision).values({
-            messageId: rows.find((r) => r.role === "assistant")!.id,
+            messageId: replyId,
             assignmentId: assigned.id,
             recordIds: request.personalization.recordIds,
             context: request.personalization.context,
           });
+        }
+        if (turn.sources?.retrieved.length) {
+          // What was retrieved and what the reply cited (snapshots: title, place, short excerpt).
+          const cited = new Set(turn.sources.cited.map((c) => c.id));
+          await tx.insert(messageSource).values(
+            turn.sources.retrieved.map((chunk) => ({
+              messageId: replyId,
+              resourceId: chunk.resourceId,
+              label: chunk.id,
+              cited: cited.has(chunk.id),
+              resourceVersion: chunk.resourceVersion,
+              title: chunk.title,
+              page: chunk.page,
+              heading: chunk.heading,
+              excerpt: chunk.excerpt.slice(0, 400),
+            })),
+          );
         }
         return { id, imageId: attached };
       });
@@ -234,5 +262,8 @@ export async function companionTalk(
     audio,
     imageId,
     metering: { ...turn.metering, model: config.model },
+    sources: turn.sources
+      ? turn.sources.cited.map(({ id, title, page, heading, excerpt }) => ({ label: id, title, page, heading, excerpt }))
+      : null,
   };
 }

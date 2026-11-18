@@ -2,7 +2,20 @@ import "server-only";
 import { and, asc, count, desc, eq, gte, inArray, or, sql, sum } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
-import { assignment, auditEvent, classroom, enrollment, persona, personaVersion, usageEvent, usageLimitRequest, user } from "@/db/schema";
+import {
+  assignment,
+  assignmentResource,
+  auditEvent,
+  classroom,
+  enrollment,
+  learningResource,
+  messageSource,
+  persona,
+  personaVersion,
+  usageEvent,
+  usageLimitRequest,
+  user,
+} from "@/db/schema";
 import { istanbulDate } from "@/lib/analytics";
 import { assignmentStatus } from "@/lib/assignment";
 import { normalizeSupportRules } from "@/lib/assessment";
@@ -13,6 +26,7 @@ import { assessmentsEnabled, personalizationAllowed } from "@/server/assessments
 import { webRobotEnabled } from "@/server/companion/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { transcriptAccessAllowed } from "@/server/privacy/config";
+import { resourcesEnabled } from "@/server/resources/storage";
 import { classSupportSuggestions } from "@/server/queries/assessments";
 import { requireRole } from "@/server/session";
 import { getPlatformUsagePolicy } from "@/server/usage/policy";
@@ -108,6 +122,7 @@ export async function getControlCenter(classroomId: string) {
         chatEnabled: assignment.chatEnabled,
         imagesEnabled: assignment.imagesEnabled,
         personalization: assignment.personalization,
+        sourcesMode: assignment.sourcesMode,
         policy: assignment.policy,
         personaId: persona.id,
         personaVersion: personaVersion.version,
@@ -146,8 +161,33 @@ export async function getControlCenter(classroomId: string) {
     assessmentsEnabled() ? classSupportSuggestions(room.id, rules) : null,
   ]);
 
-  // Settings history of this class and its assignments (ids, field names and numbers only).
-  const targets = [room.id, ...assignments.map((a) => a.id), ...requests.map((r) => r.id)];
+  // Teacher resources (Phase 7B): counts only.
+  const [resourceRows, links, cited] = await Promise.all([
+    db
+      .select({ id: learningResource.id, archivedAt: learningResource.archivedAt, chunks: learningResource.chunkCount })
+      .from(learningResource)
+      .where(eq(learningResource.classroomId, room.id)),
+    db
+      .select({ assignmentId: assignmentResource.assignmentId, total: count() })
+      .from(assignmentResource)
+      .where(eq(assignmentResource.classroomId, room.id))
+      .groupBy(assignmentResource.assignmentId),
+    db
+      .select({ total: count() })
+      .from(messageSource)
+      .innerJoin(learningResource, eq(learningResource.id, messageSource.resourceId))
+      .where(
+        and(
+          eq(learningResource.classroomId, room.id),
+          eq(messageSource.cited, true),
+          sql`${messageSource.createdAt} > now() - interval '30 days'`,
+        ),
+      ),
+  ]);
+  const linkedResources = new Map(links.map((l) => [l.assignmentId, l.total]));
+
+  // Settings history of this class, its assignments and resources (ids, field names and numbers only).
+  const targets = [room.id, ...assignments.map((a) => a.id), ...requests.map((r) => r.id), ...resourceRows.map((r) => r.id)];
   const history = await db
     .select({ id: auditEvent.id, action: auditEvent.action, details: auditEvent.details, createdAt: auditEvent.createdAt, actorName: user.name })
     .from(auditEvent)
@@ -159,6 +199,7 @@ export async function getControlCenter(classroomId: string) {
           sql`${auditEvent.action} like 'classroom.%'`,
           sql`${auditEvent.action} like 'assignment.%'`,
           sql`${auditEvent.action} like 'usage_limit_request.%'`,
+          sql`${auditEvent.action} like 'resource.%'`,
         ),
       ),
     )
@@ -174,9 +215,17 @@ export async function getControlCenter(classroomId: string) {
       assessments: assessmentsEnabled(),
       personalization: personalizationAllowed(),
       transcripts: transcriptAccessAllowed(),
+      resources: resourcesEnabled(),
+    },
+    resources: {
+      active: resourceRows.filter((r) => !r.archivedAt).length,
+      archived: resourceRows.filter((r) => r.archivedAt).length,
+      chunks: resourceRows.reduce((sum, r) => sum + (r.archivedAt ? 0 : r.chunks), 0),
+      citedLast30Days: cited[0]?.total ?? 0,
     },
     assignments: assignments.map((a) => ({
       ...a,
+      resourceCount: linkedResources.get(a.id) ?? 0,
       status: assignmentStatus(a),
       personaName: (a.personaConfig as PersonaConfig).character.name,
       teaching: (a.personaConfig as PersonaConfig).teaching,

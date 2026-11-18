@@ -99,6 +99,22 @@ async function Transcript({ params }: Pick<Params, "params">) {
                 <pre className="mt-1 whitespace-pre-wrap rounded-md bg-muted p-2 font-sans">{m.personalization}</pre>
               </details>
             )}
+            {m.sources.length > 0 && (
+              <details className="text-xs text-muted-foreground" data-testid="transcript-sources">
+                <summary className="cursor-pointer">
+                  Kaynaklar: {m.sources.length} parça bulundu, {m.sources.filter((s) => s.cited).length} tanesi gösterildi
+                </summary>
+                <ul className="mt-1 grid gap-1">
+                  {m.sources.map((s) => (
+                    <li key={s.label}>
+                      <strong>{s.cited ? "Gösterildi" : "Bulundu, kullanılmadı"}</strong> · {s.label} · {s.title} (sürüm{" "}
+                      {s.resourceVersion}){s.page ? ` · s. ${s.page}` : s.heading ? ` · ${s.heading}` : ""}
+                      <q className="block">{s.excerpt}</q>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {m.role === "assistant" && <ReviewForm messageId={m.id} current={m.review} />}
           </li>
         ))}

@@ -10,6 +10,8 @@ import { processImageUpload } from "@/server/images/process";
 import { withPersonalization } from "@/server/personalization/context";
 import { resolvePersonalization } from "@/server/personalization/resolve";
 import { resolvePreviewPersona } from "@/server/personas/resolve";
+import { resourcesEnabled } from "@/server/resources/storage";
+import { withSourcesMode } from "@/server/robot/sources";
 import { scheduleRetentionCleanup } from "@/server/privacy/retention";
 import { RobotApiError, robotErrorResponse, robotJson } from "@/server/robot/api";
 import type { TurnInput } from "@/server/robot/turn";
@@ -113,10 +115,18 @@ export async function POST(request: Request) {
         : null;
     // Retention cleanup rides on normal traffic (at most hourly, after the response).
     scheduleRetentionCleanup();
-    const config = assigned
+    // Source-grounded answers: only in an assignment the teacher switched them on for, only where
+    // the platform allows it; the class and assignment come from the resolved assignment row.
+    const sourcesMode = assigned && resourcesEnabled() && assigned.sourcesMode !== "off" ? assigned.sourcesMode : null;
+    const assignmentConfig = assigned
       ? personalization
         ? withPersonalization(assigned.turnConfig, personalization.context)
         : assigned.turnConfig
+      : null;
+    const config = assignmentConfig
+      ? sourcesMode
+        ? withSourcesMode(assignmentConfig, sourcesMode)
+        : assignmentConfig
       : (chosen?.turnConfig ?? WEB_ROBOT_CONFIG);
 
     // Recorded before the AI is called; a student turn over the class's daily budget stops here.
@@ -140,6 +150,7 @@ export async function POST(request: Request) {
             : undefined,
           image,
           personalization,
+          sources: assigned && sourcesMode ? { assignmentId: assigned.id, classroomId: assigned.classroomId } : null,
         },
         config,
       );
@@ -163,6 +174,9 @@ export async function POST(request: Request) {
       imageUrl: result.imageId ? `/api/companion/images/${result.imageId}` : null,
       // True only when a reply was generated with the context (not for an unheard recording).
       personalized: Boolean(personalization && (result.transcript || image)),
+      // Cited sources (title, page or section, short excerpt), validated against what the server
+      // retrieved for this turn; null when the chat doesn't use sources. Never a file or URL.
+      sources: result.sources,
     });
   } catch (error) {
     return robotErrorResponse(error);

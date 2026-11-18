@@ -12,6 +12,7 @@ import {
   learningMessage,
   learningSession,
   personaVersion,
+  messageSource,
   personalizationDecision,
   responseReview,
   studentImage,
@@ -86,6 +87,23 @@ export async function getTranscript(classroomId: string, sessionId: string) {
     .where(eq(learningMessage.sessionId, session.id))
     .orderBy(asc(learningMessage.createdAt))
     .limit(MAX_TRANSCRIPT_MESSAGES);
+  // Which chunks each reply received and which it cited (snapshots; the transcript gate applies).
+  const sources = messages.length
+    ? await db
+        .select({
+          messageId: messageSource.messageId,
+          label: messageSource.label,
+          cited: messageSource.cited,
+          title: messageSource.title,
+          page: messageSource.page,
+          heading: messageSource.heading,
+          excerpt: messageSource.excerpt,
+          resourceVersion: messageSource.resourceVersion,
+        })
+        .from(messageSource)
+        .where(inArray(messageSource.messageId, messages.map((m) => m.id)))
+        .orderBy(asc(messageSource.label))
+    : [];
   const reviews = messages.length
     ? await db
         .select({ messageId: responseReview.messageId, verdict: responseReview.verdict, note: responseReview.note })
@@ -106,7 +124,11 @@ export async function getTranscript(classroomId: string, sessionId: string) {
         ? `${(session.personaConfig as PersonaConfig).character.name} · sürüm ${session.personaVersion}`
         : "Varsayılan robot",
     },
-    messages: messages.map((m) => ({ ...m, review: byMessage.get(m.id) ?? null })),
+    messages: messages.map((m) => ({
+      ...m,
+      review: byMessage.get(m.id) ?? null,
+      sources: sources.filter((s) => s.messageId === m.id),
+    })),
   };
 }
 

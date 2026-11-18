@@ -7,6 +7,7 @@ import {
   classroom,
   learningMessage,
   learningSession,
+  messageSource,
   personaVersion,
   studentImage,
   usageEvent,
@@ -53,6 +54,7 @@ export async function GET(request: Request) {
     const messages = sessions.length
       ? await db
           .select({
+            id: learningMessage.id,
             sessionId: learningMessage.sessionId,
             role: learningMessage.role,
             content: learningMessage.content,
@@ -70,6 +72,26 @@ export async function GET(request: Request) {
           .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
           .where(inArray(learningMessage.sessionId, sessions.map((s) => s.id)))
           .orderBy(asc(learningMessage.createdAt))
+      : [];
+
+    // Sources cited under the robot's replies (title, place, excerpt; the teacher's files are not included).
+    const citations = messages.length
+      ? await db
+          .select({
+            messageId: messageSource.messageId,
+            title: messageSource.title,
+            page: messageSource.page,
+            heading: messageSource.heading,
+            excerpt: messageSource.excerpt,
+          })
+          .from(messageSource)
+          .where(
+            and(
+              inArray(messageSource.messageId, messages.map((m) => m.id)),
+              eq(messageSource.cited, true),
+            ),
+          )
+          .orderBy(asc(messageSource.label))
       : [];
 
     // Own assessment results, every class (also classes left).
@@ -147,6 +169,13 @@ export async function GET(request: Request) {
                   height: m.image.height,
                 }
               : null,
+            ...(m.role === "assistant"
+              ? {
+                  sources: citations
+                    .filter((c) => c.messageId === m.id)
+                    .map((c) => ({ title: c.title, page: c.page, section: c.heading, excerpt: c.excerpt })),
+                }
+              : {}),
           })),
       })),
     };

@@ -78,6 +78,13 @@
       "when": 1795006302700,
       "tag": "0010_control_center",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795018479018,
+      "tag": "0011_teacher_resources",
+      "breakpoints": true
     }
   ]
 }

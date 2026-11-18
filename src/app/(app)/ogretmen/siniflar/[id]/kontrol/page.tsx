@@ -1,4 +1,4 @@
-import { ExternalLinkIcon, GaugeIcon, InfoIcon, LockIcon, ShieldCheckIcon } from "lucide-react";
+import { BookOpenIcon, ExternalLinkIcon, GaugeIcon, InfoIcon, LockIcon, ShieldCheckIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { effectiveTeaching } from "@/lib/assignment";
 import { formatDateTime } from "@/lib/format";
 import { ANSWER_POLICY_LABELS } from "@/lib/persona";
+import { SOURCES_MODE_LABELS } from "@/lib/resources";
 import { USAGE_LIMIT_KEYS, USAGE_LIMIT_LABELS, formatUsd } from "@/lib/usage";
 import { setPersonalizationAction } from "@/server/actions/assessments";
 import { setAiEnabledAction, setGeneralChatAction } from "@/server/actions/classrooms";
@@ -48,6 +49,12 @@ const HISTORY_LABELS: Record<string, string> = {
   "usage_limit_request.create": "Sınır artışı istendi",
   "usage_limit_request.approve": "Sınır artışı onaylandı (yönetici)",
   "usage_limit_request.reject": "Sınır artışı reddedildi (yönetici)",
+  "resource.upload": "Ders kaynağı yüklendi",
+  "resource.replace": "Ders kaynağının dosyası değiştirildi",
+  "resource.rename": "Ders kaynağının başlığı değiştirildi",
+  "resource.archive": "Ders kaynağı arşivlendi",
+  "resource.restore": "Ders kaynağı arşivden çıkarıldı",
+  "resource.delete": "Ders kaynağı silindi",
 };
 
 const REQUEST_STATUS = { pending: "Bekliyor", approved: "Onaylandı", rejected: "Reddedildi" } as const;
@@ -152,6 +159,13 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
                 <TableCell>Platform (PERSONALIZATION_ENABLED). Gerçek öğrenciler için okul izni, hukuki dayanak ve bilgilendirme belgelenene kadar kapalı kalır.</TableCell>
               </TableRow>
               <TableRow>
+                <TableCell>Ders kaynakları (kaynak temelli yanıt)</TableCell>
+                <TableCell data-testid="resources-gate">
+                  <OnOff on={data.gates.resources} />
+                </TableCell>
+                <TableCell>Platform (RESOURCES_ENABLED ve özel depolama); ödev başına öğretmen</TableCell>
+              </TableRow>
+              <TableRow>
                 <TableCell>Konuşma metinlerine erişim</TableCell>
                 <TableCell data-testid="transcript-status">
                   <OnOff
@@ -245,6 +259,7 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
                   <TableHead>Robot sohbeti</TableHead>
                   <TableHead>Fotoğraf</TableHead>
                   <TableHead>Kişiselleştirme</TableHead>
+                  <TableHead>Ders kaynakları</TableHead>
                   <TableHead>Yardım kuralları (talimat)</TableHead>
                 </TableRow>
               </TableHeader>
@@ -316,6 +331,13 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
                           {toggle("personalization", a.personalization === "topic" ? "off" : "topic", a.personalization === "topic" ? "Kapat" : "Aç")}
                         </span>
                       </TableCell>
+                      <TableCell className="text-xs" data-testid="assignment-sources">
+                        <Link href={`/ogretmen/siniflar/${c.id}/odevler/${a.id}#kaynaklar`} className="underline underline-offset-2">
+                          {a.sourcesMode === "off"
+                            ? "Kapalı"
+                            : `${SOURCES_MODE_LABELS[a.sourcesMode]} · ${a.resourceCount} kaynak${data.gates.resources ? "" : " (platform kapalı)"}`}
+                        </Link>
+                      </TableCell>
                       <TableCell className="text-xs">
                         İpucu sınırı {teaching.hintLimit} · {ANSWER_POLICY_LABELS[teaching.answerPolicy]}
                       </TableCell>
@@ -325,6 +347,30 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
               </TableBody>
             </Table>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BookOpenIcon className="size-4" aria-hidden />
+            Ders kaynakları
+          </CardTitle>
+          <CardDescription>
+            Yüklediğiniz materyaller yalnızca seçtiğiniz ödevlerde kullanılır. Kaynakları sunucu bulur; robotun gösterdiği
+            kaynaklar sunucuda doğrulanır. “Yalnızca kaynaklara dayan” bir talimattır, garanti değildir.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 text-sm">
+          <p data-testid="resource-summary">
+            {data.resources.active} etkin kaynak ({data.resources.chunks} parça) · {data.resources.archived} arşivlenmiş · son 30
+            günde {data.resources.citedLast30Days} yanıtta kaynak gösterildi (sayı ölçümdür).
+          </p>
+          <div>
+            <Link href={`/ogretmen/siniflar/${c.id}/kaynaklar`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Kaynakları yönet
+            </Link>
+          </div>
         </CardContent>
       </Card>
 
@@ -431,7 +477,7 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
 
           <section className="grid gap-2 rounded-lg border border-dashed p-3" aria-labelledby="estimated-cost">
             <h3 id="estimated-cost" className="text-sm font-medium">
-              Tahmini maliyet (sağlayıcı faturası değildir)
+              Tahmini maliyet (doğrulanmamış tahmin; sağlayıcı faturası değildir)
             </h3>
             <dl className="grid grid-cols-3 gap-3 text-sm" data-testid="estimated-cost">
               {periods.map(([label, totals]) => (
@@ -442,7 +488,8 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
               ))}
             </dl>
             <p className="text-xs text-muted-foreground">
-              Liste fiyatı varsayımlarıyla hesaplanır (Claude jetonları, konuşmadan yazıya çevirme ve sesli yanıt). Son 30
+              Doğrulanmamış liste fiyatı varsayımlarıyla hesaplanır (Claude jetonları, konuşmadan yazıya çevirme ve sesli
+              yanıt; ses fiyatları bu kurulum için hiç doğrulanmadı). Son 30
               günün jetonlarının{" "}
               {usage.month.student.tokens + usage.month.preview.tokens
                 ? Math.round(

@@ -1,7 +1,10 @@
 # Phase 7B (RAG) and Phase 7C (mini assessments): implementation plan
 
-Status: plan only. Nothing here is implemented. Each module starts on its own branch from
-`feature/teacher-control-center` after approval, with the same rules as every phase:
+Status:
+- **7B is implemented** on `feature/teacher-rag` (see "7B as built" below and the README section).
+- **7C is a plan only.** It starts on its own branch from `feature/teacher-rag` after approval.
+
+Both follow the same rules as every phase:
 - mock AI and synthetic data only;
 - additive local migrations;
 - no push or deploy;
@@ -17,7 +20,21 @@ Both modules plug into what exists:
 
 ---
 
+## 7B as built (differences from the plan below)
+
+| Plan | Built | Why |
+|---|---|---|
+| Teacher library + `resource_grant` per class or assignment | A resource belongs to **one class**; assignments of that class select from it (`assignment_resource`). Composite foreign keys make cross-class links impossible in the database | Simpler, provable isolation. Using one file in two classes means uploading it twice (a "copy to class" action can come later) |
+| PDF ≤ 10 MB, TXT, MD; DOCX later | Text PDF ≤ 5 MB and 300 pages; TXT and MD ≤ 1 MB; no DOCX | Phase 7B decision |
+| Asynchronous processing with a status column | Processed **during the upload request**; a row exists only for a fully indexed file | No stuck "processing" rows; 300 pages extract in well under a second |
+| `retrieval_record` | `message_source`: retrieved and cited chunks per stored reply, with title/excerpt snapshots | Same purpose; snapshots keep earlier replies readable after a replacement |
+| Citations restricted by the schema | `sources` is a string list naming the allowed ids; **the server keeps only ids retrieved for the turn** | The SDK's structured-output helper turns enums into descriptions (not enforced), and an invalid enum would have discarded the whole answer |
+| Turkish full-text dictionary only | Turkish stems **plus** an accent-folded five-letter prefix match, both from text lowercased in the app | Postgres's Turkish stemmer gives "kırılması" and "kırılma" different stems; the `C.UTF-8` locale lowercases "I" as "i"; students type without Turkish letters |
+| Modes off / prefer / only | Same | |
+
 ## Phase 7B: source-grounded answers (RAG)
+
+(The original plan, kept for reference.)
 
 ### Goal
 

@@ -148,13 +148,16 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
               Yapay zekâ kontrol merkezi
             </CardTitle>
             <CardDescription>
-              Robot sohbeti, ödev ayarları, fotoğraf izinleri, kişiselleştirme, günlük kullanım sınırları ve tahmini
-              maliyet tek sayfada.
+              Robot sohbeti, ödev ayarları, fotoğraf izinleri, kişiselleştirme, ders kaynakları, günlük kullanım
+              sınırları ve tahmini maliyet tek sayfada.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-wrap gap-2">
             <Link href={`/ogretmen/siniflar/${c.id}/kontrol`} className={buttonVariants({ size: "sm" })}>
               Kontrol merkezini aç
+            </Link>
+            <Link href={`/ogretmen/siniflar/${c.id}/kaynaklar`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+              Ders kaynakları
             </Link>
           </CardContent>
         </Card>

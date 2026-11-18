@@ -9,7 +9,7 @@ import { Client, Pool } from "pg";
 import * as schema from "../../src/db/schema";
 import { generateJoinCode } from "../../src/lib/join-code";
 import { findPersonaTemplate } from "../../src/lib/persona-templates";
-import { APP_TABLES, E2E_DATABASE_URL, E2E_IMAGE_DIR, assertThrowawayDatabase } from "../test-database";
+import { APP_TABLES, E2E_DATABASE_URL, E2E_IMAGE_DIR, E2E_RESOURCE_DIR, assertThrowawayDatabase } from "../test-database";
 import { E2E_PASSWORD, type Fixture, STATE_DIR, fixturePath } from "./support";
 
 async function ensureDatabase(url: string) {
@@ -37,6 +37,7 @@ export default async function globalSetup() {
     await db.execute(sql.raw(`truncate ${APP_TABLES.map((t) => `"${t}"`).join(", ")} cascade`));
     // Photos from earlier runs: their records were just truncated.
     rmSync(E2E_IMAGE_DIR, { recursive: true, force: true });
+    rmSync(E2E_RESOURCE_DIR, { recursive: true, force: true });
 
     const password = await hashPassword(E2E_PASSWORD);
     async function account(key: string, name: string, role: "student" | "teacher" | "admin") {

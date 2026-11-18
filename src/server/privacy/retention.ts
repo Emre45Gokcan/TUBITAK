@@ -7,6 +7,7 @@ import { defaultAssessmentRetentionDays } from "@/server/assessments/config";
 import { SYSTEM_ACTOR, recordAudit } from "@/server/audit";
 import { processStorageDeletions, queueOrphanedImages } from "@/server/images/lifecycle";
 import { consumeRateLimit } from "@/server/rate-limit";
+import { queueOrphanedResources } from "@/server/resources/service";
 import { defaultRetentionDays, robotHistoryRetentionDays, usageRetentionDays } from "./config";
 
 export type CleanupResult = {
@@ -22,14 +23,18 @@ export type CleanupResult = {
   assessmentImports: number;
   /** Usage records (counts only) older than USAGE_RETENTION_DAYS. */
   usageEvents: number;
-  /** Stored photo objects deleted from storage in this run, and deletions left to retry. */
+  /**
+   * Stored objects (photos and teachers' resource files) deleted from storage in this run,
+   * deletions left to retry, and objects without a record queued by the daily orphan sweep.
+   */
   storage: { deleted: number; failed: number; orphansQueued: number };
 };
 
 /**
  * Deletes everything past its retention period:
  * - web robot sessions whose last message is older than the class's retention (or the default);
- *   their messages, photos, spoken replies and teacher reviews go with them (on delete cascade);
+ *   their messages, photos, spoken replies, teacher reviews and cited-source records go with them
+ *   (on delete cascade);
  * - then the stored photo objects queued for deletion (by this run or earlier ones, failed
  *   attempts included), and once a day, stored objects that no record refers to;
  * - expired spoken replies (web robot and physical robot);
@@ -107,13 +112,16 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
 }
 
 /**
- * Deletes queued photo objects; once a day also queues stored objects that no record refers to.
- * Errors are logged, never thrown: the queue keeps everything that still has to be deleted.
+ * Deletes queued objects (photos, replaced or deleted resource files); once a day also queues
+ * stored objects that no record refers to. Errors are logged, never thrown: the queue keeps
+ * everything that still has to be deleted.
  */
 export async function cleanImageStorage(): Promise<CleanupResult["storage"]> {
   const storage = { deleted: 0, failed: 0, orphansQueued: 0 };
   try {
-    if (await consumeRateLimit("maintenance:image-orphans", 1, 86_400)) storage.orphansQueued = await queueOrphanedImages();
+    if (await consumeRateLimit("maintenance:image-orphans", 1, 86_400)) {
+      storage.orphansQueued = (await queueOrphanedImages()) + (await queueOrphanedResources());
+    }
     Object.assign(storage, await processStorageDeletions());
   } catch (error) {
     console.error("[retention] photo storage cleanup failed; will retry", error);

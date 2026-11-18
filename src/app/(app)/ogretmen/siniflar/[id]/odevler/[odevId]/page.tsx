@@ -1,4 +1,4 @@
-import { PencilIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
+import { BookOpenIcon, PencilIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -7,19 +7,29 @@ import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { AssignmentStatusBadge } from "@/components/assignment-status";
 import { NativeSelect } from "@/components/forms/native-select";
+import { AssignmentSourcesForm } from "@/components/resources/forms";
+import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ASSIGNMENT_FIELD_LABELS, helpSummary } from "@/lib/assignment";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { RETRIEVAL_RULE, SOURCES_MODE_LABELS, sourceLocation } from "@/lib/resources";
 import { ANSWER_POLICY_LABELS, RESPONSE_LENGTH_LABELS, SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import { publishAssignmentAction, setAssignmentArchivedAction } from "@/server/actions/assignments";
 import { assessmentsEnabled } from "@/server/assessments/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { getPersonalizationPreview } from "@/server/queries/assessments";
 import { getTeacherAssignment } from "@/server/queries/assignments";
+import { getAssignmentSources } from "@/server/queries/resources";
 
 export const metadata: Metadata = { title: "Ödev" };
+
+const HISTORY_LABELS: Record<string, string> = {
+  ...ASSIGNMENT_FIELD_LABELS,
+  sourcesMode: "Kaynak kullanımı",
+  resources: "Seçili kaynaklar",
+};
 
 function describeEvent(action: string, details: Record<string, unknown>): string {
   switch (action) {
@@ -27,7 +37,7 @@ function describeEvent(action: string, details: Record<string, unknown>): string
       return "Oluşturuldu";
     case "assignment.update": {
       const fields = Array.isArray(details.fields) ? (details.fields as string[]) : [];
-      const labels = fields.map((f) => ASSIGNMENT_FIELD_LABELS[f as keyof typeof ASSIGNMENT_FIELD_LABELS] ?? f);
+      const labels = fields.map((f) => HISTORY_LABELS[f] ?? f);
       return `Düzenlendi (revizyon ${String(details.revision ?? "?")}): ${labels.join(", ")}`;
     }
     case "assignment.publish":
@@ -51,8 +61,9 @@ export default function AssignmentPage({ params, searchParams }: PageProps<"/ogr
 
 async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/siniflar/[id]/odevler/[odevId]">) {
   const { id, odevId } = await params;
-  const { ogrenci } = await searchParams;
+  const { ogrenci, kaynakAra } = await searchParams;
   const data = await getTeacherAssignment(id, odevId);
+  const sources = await getAssignmentSources(id, odevId, typeof kaynakAra === "string" ? kaynakAra : undefined);
   const { assignment: a, classroom, status, effective } = data;
   const base = `/ogretmen/siniflar/${classroom.id}/odevler/${a.id}`;
   const fields = { assignmentId: a.id };
@@ -190,6 +201,80 @@ async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/s
             Bu kurallar yapay zekâya talimat olarak verilir; sunucu ipucu sayısını ve cevap verilip verilmediğini
             denetleyemez.
           </p>
+        </CardContent>
+      </Card>
+
+      <Card id="kaynaklar">
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            <BookOpenIcon className="size-4" aria-hidden />
+            Ders kaynakları
+          </CardTitle>
+          <CardDescription data-testid="assignment-sources-status">
+            {a.sourcesMode === "off"
+              ? "Kapalı: robot bu ödevde yüklediğiniz materyalleri kullanmaz."
+              : sources.gates.enabled
+                ? `${SOURCES_MODE_LABELS[a.sourcesMode]}: ${sources.selectedIds.length} kaynak seçili. ${RETRIEVAL_RULE}`
+                : "Ödevde açık ama etkili değil: ders kaynakları bu ortamda henüz kullanıma açılmadı."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 text-sm">
+          {!archived && (
+            <AssignmentSourcesForm
+              key={`${a.revision}-${sources.selectedIds.join(",")}`}
+              assignmentId={a.id}
+              revision={a.revision}
+              mode={a.sourcesMode}
+              resources={sources.resources}
+              selectedIds={sources.selectedIds}
+            />
+          )}
+          <p className="text-xs text-muted-foreground">
+            Kaynak bulma işini sunucu yapar ve yalnızca bu ödevde seçili, arşivlenmemiş kaynaklara bakar. “Öncelik ver” ve
+            “Yalnızca kaynaklara dayan” seçenekleri yapay zekâya talimat olarak verilir; uyulacağı garanti edilemez. Robotun
+            gösterdiği kaynaklar ise sunucuda doğrulanır: yalnızca o mesaj için bulunmuş parçalar gösterilebilir.{" "}
+            <Link href={`/ogretmen/siniflar/${classroom.id}/kaynaklar`} className="underline underline-offset-2">
+              Kaynakları yönet
+            </Link>
+          </p>
+          {a.sourcesMode !== "off" && (
+            <div className="grid gap-2 rounded-lg border p-3">
+              <form method="get" action={`#kaynaklar`} className="flex flex-wrap items-end gap-2">
+                {/* Wrapping label (no id): an earlier copy of this page may stay mounted, hidden. */}
+                <label className="grid flex-1 gap-1.5 text-sm font-medium">
+                  Arama denemesi: bir öğrenci sorusu yazın, sunucunun hangi parçaları seçeceğini görün (yapay zekâ çağrılmaz)
+                  <Input name="kaynakAra" defaultValue={sources.test?.question ?? ""} maxLength={300} className="font-normal" />
+                </label>
+                <Button type="submit" variant="outline" size="sm">
+                  Dene
+                </Button>
+              </form>
+              {sources.test && (
+                <div className="grid gap-2" data-testid="source-search-test">
+                  <p className="text-xs text-muted-foreground">
+                    Anlamlı kelimeler: {sources.test.terms.length ? sources.test.terms.join(", ") : "yok"} · bir parçanın seçilmesi için en
+                    az {sources.test.needed} eşleşme gerekir.
+                  </p>
+                  {sources.test.results.length === 0 ? (
+                    <p>Eşleşen parça yok: robota kaynak verilmez ve yanıtta kaynak gösterilmez.</p>
+                  ) : (
+                    <ol className="grid gap-2">
+                      {sources.test.results.map((result, index) => {
+                        const where = sourceLocation(result);
+                        return (
+                          <li key={index} className={result.selected ? "" : "text-muted-foreground"}>
+                            <strong>{result.selected ? "Gönderilir" : "Gönderilmez"}</strong> · {result.title}
+                            {where ? ` · ${where}` : ""} · {result.matched} kelime eşleşti
+                            <q className="mt-0.5 block text-xs">{result.excerpt}</q>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 

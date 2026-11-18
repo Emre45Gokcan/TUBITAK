@@ -1,6 +1,6 @@
 // Assignments (Phase 3): one class, one pinned persona version, a help policy.
 import { relations } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgEnum, pgTable, smallint, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgEnum, pgTable, smallint, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
 // Relative imports: drizzle-kit loads schema files without the "@/" path alias.
 import type { AssignmentPolicy } from "../../lib/assignment";
 import { user } from "./auth";
@@ -8,6 +8,8 @@ import { classroom } from "./classes";
 import { personaVersion } from "./personas";
 
 export const personalizationMode = pgEnum("personalization_mode", ["off", "topic"]);
+/** How the persona uses the teacher's selected resources (Phase 7B). Off by default. */
+export const sourcesMode = pgEnum("sources_mode", ["off", "prefer", "only"]);
 
 /**
  * Status is derived: archived (archivedAt), published (publishedAt), otherwise draft.
@@ -47,6 +49,12 @@ export const assignment = pgTable(
      * class web robot switch still applies, and switching it doesn't change the revision.
      */
     chatEnabled: boolean("chat_enabled").default(true).notNull(),
+    /**
+     * Source-grounded answers from the resources linked in `assignment_resource` (Phase 7B).
+     * "prefer": sources first, general knowledge allowed (and said so); "only": stay within the
+     * sources. Both are instructions to the model; retrieval itself is done by the server.
+     */
+    sourcesMode: sourcesMode("sources_mode").default("off").notNull(),
     /** Incremented on every saved change; each learning session records the revision it ran under. */
     revision: integer("revision").default(1).notNull(),
     publishedAt: timestamp("published_at", { withTimezone: true }),
@@ -57,7 +65,11 @@ export const assignment = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => [index("assignment_classroom_idx").on(table.classroomId, table.createdAt)],
+  (table) => [
+    index("assignment_classroom_idx").on(table.classroomId, table.createdAt),
+    // Target of assignment_resource's composite foreign key (assignment and resource in one class).
+    unique("assignment_id_classroom_unique").on(table.id, table.classroomId),
+  ],
 );
 
 export const assignmentRelations = relations(assignment, ({ one }) => ({

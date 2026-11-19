@@ -21,6 +21,10 @@ export function assertThrowawayDatabase(url: string): string {
 
 /** Every app table, children first. */
 export const APP_TABLES = [
+  "quiz_response",
+  "quiz_attempt",
+  "quiz_version",
+  "quiz",
   "message_source",
   "assignment_resource",
   "resource_chunk",

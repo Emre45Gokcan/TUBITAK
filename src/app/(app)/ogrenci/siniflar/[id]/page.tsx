@@ -13,6 +13,7 @@ import { leaveClassroomAction } from "@/server/actions/enrollments";
 import { webRobotEnabled } from "@/server/companion/config";
 import { listStudentAssignments } from "@/server/queries/assignments";
 import { getMyEnrolledClassroom } from "@/server/queries/classrooms";
+import { miniAssessmentsEnabled } from "@/server/quizzes/config";
 
 export const metadata: Metadata = { title: "Sınıf" };
 
@@ -106,6 +107,21 @@ async function Classroom({ params }: Pick<PageProps<"/ogrenci/siniflar/[id]">, "
           )}
         </CardContent>
       </Card>
+      {miniAssessmentsEnabled() && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Mini değerlendirmeler</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-2 text-sm">
+            <p className="text-muted-foreground">Öğretmeninin hazırladığı kısa değerlendirmeler. Not değildir; öğrenmeni görmene yardım eder.</p>
+            <div>
+              <Link href={`/ogrenci/siniflar/${c.id}/degerlendirmeler`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Değerlendirmelere git
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

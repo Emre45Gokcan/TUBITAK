@@ -450,7 +450,7 @@ describe("export, retention and deletion", () => {
     });
     expect(body.conversations[0].messages[1].photo).toBeNull();
     const [event] = await db.select().from(auditEvent).where(eq(auditEvent.action, "student_data.export"));
-    expect(event.details).toEqual({ conversations: 1, images: 1, assessments: 0 });
+    expect(event.details).toEqual({ conversations: 1, images: 1, assessments: 0, quizAttempts: 0 });
   });
 
   it("retention deletes expired conversations' photos and their stored objects", async () => {
@@ -513,7 +513,7 @@ describe("export, retention and deletion", () => {
     expect(await count("storage_deletion_queue")).toBe(0);
     expect(await storedFiles()).toEqual([]);
     const [event] = await db.select().from(auditEvent).where(eq(auditEvent.action, "deletion_request.complete"));
-    expect(event.details).toEqual({ deletedSessions: 1, deletedImages: 1 });
+    expect(event.details).toEqual({ deletedSessions: 1, deletedImages: 1, deletedQuizAttempts: 0 });
   });
 
   it("the orphan sweep removes only old objects that no record refers to", async () => {

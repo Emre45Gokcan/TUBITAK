@@ -58,6 +58,8 @@ export const deletionRequest = pgTable(
     /** The student also asked for their assessment results to be deleted (the admin decides). */
     includeAssessments: boolean("include_assessments").default(false).notNull(),
     deletedAssessments: integer("deleted_assessments"),
+    /** Mini assessment submissions deleted with the request (formative data, always in scope). */
+    deletedQuizAttempts: integer("deleted_quiz_attempts"),
   },
   (table) => [index("deletion_request_status_idx").on(table.status, table.createdAt)],
 );

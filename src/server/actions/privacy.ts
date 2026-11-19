@@ -12,6 +12,7 @@ import {
   enrollment,
   learningMessage,
   learningSession,
+  quizAttempt,
   responseReview,
   studentImage,
   usageEvent,
@@ -219,7 +220,7 @@ export async function createDeletionRequestAction(_prev: ActionState, formData: 
   const classroomId = scope === "all" ? null : uuidSchema.safeParse(scope).success ? scope : undefined;
   if (classroomId === undefined) return { error: "Geçersiz seçim." };
   if (classroomId) {
-    // Only a class the student has conversations or results in (they may have left it since).
+    // Only a class the student has conversations, results or submissions in (they may have left it since).
     const [owned] = await db
       .select({ id: learningSession.id })
       .from(learningSession)
@@ -232,7 +233,15 @@ export async function createDeletionRequestAction(_prev: ActionState, formData: 
           .from(assessmentRecord)
           .where(and(eq(assessmentRecord.studentId, student.id), eq(assessmentRecord.classroomId, classroomId)))
           .limit(1);
-    if (!results) return { error: "Bu sınıfta kayıtlı verin yok." };
+    // Mini assessment submissions count too (Phase 7C).
+    const [quizzes] = results
+      ? [results]
+      : await db
+          .select({ id: quizAttempt.id })
+          .from(quizAttempt)
+          .where(and(eq(quizAttempt.studentId, student.id), eq(quizAttempt.classroomId, classroomId)))
+          .limit(1);
+    if (!quizzes) return { error: "Bu sınıfta kayıtlı verin yok." };
   }
 
   const created = await db.transaction(async (tx) => {
@@ -298,6 +307,16 @@ export async function completeDeletionRequestAction(_prev: ActionState, formData
           request.classroomId ? eq(usageEvent.classroomId, request.classroomId) : undefined,
         ),
       );
+    // Mini assessment submissions (formative data) in scope go too, with their answers.
+    const quizAttempts = await tx
+      .delete(quizAttempt)
+      .where(
+        and(
+          eq(quizAttempt.studentId, request.studentId),
+          request.classroomId ? eq(quizAttempt.classroomId, request.classroomId) : undefined,
+        ),
+      )
+      .returning({ id: quizAttempt.id });
     // Assessment results only when the student asked for them too.
     const assessments = request.includeAssessments
       ? await tx
@@ -322,6 +341,7 @@ export async function completeDeletionRequestAction(_prev: ActionState, formData
         resolvedById: admin.id,
         deletedSessions: sessions.length,
         deletedAssessments: request.includeAssessments ? assessments.length : null,
+        deletedQuizAttempts: quizAttempts.length,
       })
       .where(eq(deletionRequest.id, id));
     await recordAudit(tx, {
@@ -332,16 +352,17 @@ export async function completeDeletionRequestAction(_prev: ActionState, formData
       details: {
         deletedSessions: sessions.length,
         deletedImages: images,
+        deletedQuizAttempts: quizAttempts.length,
         ...(request.includeAssessments ? { deletedAssessments: assessments.length } : {}),
       },
     });
-    return { sessions: sessions.length, assessments: request.includeAssessments ? assessments.length : null };
+    return { sessions: sessions.length, quizAttempts: quizAttempts.length, assessments: request.includeAssessments ? assessments.length : null };
   });
   if (deleted === null) return { error: "Talep bulunamadı ya da zaten sonuçlandı." };
   await cleanImageStorage();
   refresh();
   return {
-    success: `Talep tamamlandı: ${deleted.sessions} konuşma${deleted.assessments !== null ? ` ve ${deleted.assessments} ölçme sonucu` : ""} silindi.`,
+    success: `Talep tamamlandı: ${deleted.sessions} konuşma, ${deleted.quizAttempts} değerlendirme gönderimi${deleted.assessments !== null ? ` ve ${deleted.assessments} ölçme sonucu` : ""} silindi.`,
   };
 }
 

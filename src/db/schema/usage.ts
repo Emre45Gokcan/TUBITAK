@@ -20,7 +20,12 @@ import { assignment } from "./assignments";
 import { user } from "./auth";
 import { classroom } from "./classes";
 
-export const usagePurpose = pgEnum("usage_purpose", ["student", "preview"]);
+/**
+ * student: a student's robot turn (counts toward class budgets); preview: a teacher's preview;
+ * assessment: AI help a teacher asked for in mini assessments (drafting questions, suggesting
+ * scores; Phase 7C), never counted toward students' budgets.
+ */
+export const usagePurpose = pgEnum("usage_purpose", ["student", "preview", "assessment"]);
 export const usageStatus = pgEnum("usage_status", ["started", "completed", "failed"]);
 
 /**

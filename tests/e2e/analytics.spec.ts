@@ -146,7 +146,7 @@ test("öğrenci verilerini indirir ve silme talebi gönderir; yönetici tamamlar
   const row = admin.getByRole("row", { name: new RegExp(fixture().users.studentB.name) });
   await row.getByRole("button", { name: "Sil ve tamamla" }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Sil ve tamamla" }).click();
-  await expect(admin.getByText(/Talep tamamlandı: \d+ konuşma silindi/)).toBeVisible();
+  await expect(admin.getByText(/Talep tamamlandı: \d+ konuşma, \d+ değerlendirme gönderimi silindi/)).toBeVisible();
 
   await student.reload();
   await expect(student.getByText("Saklanan bir konuşman yok.")).toBeVisible();

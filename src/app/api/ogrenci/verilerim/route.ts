@@ -9,11 +9,16 @@ import {
   learningSession,
   messageSource,
   personaVersion,
+  quiz,
+  quizAttempt,
+  quizResponse,
+  quizVersion,
   studentImage,
   usageEvent,
 } from "@/db/schema";
 import { istanbulDate } from "@/lib/analytics";
 import type { PersonaConfig } from "@/lib/persona";
+import { type QuizSettings, studentAttemptView } from "@/lib/quiz";
 import { recordAudit } from "@/server/audit";
 import { assertSameOrigin } from "@/server/companion/api";
 import { RobotApiError, robotErrorResponse } from "@/server/robot/api";
@@ -125,12 +130,66 @@ export async function GET(request: Request) {
       .groupBy(usageEvent.day, classroom.name)
       .orderBy(asc(usageEvent.day));
 
+    // Own mini assessment submissions: their answers always; scores and teacher feedback only
+    // once released to them; never answer keys, rubrics or AI suggestions.
+    const quizAttempts = await db
+      .select({
+        attempt: quizAttempt,
+        classroomName: classroom.name,
+        content: quizVersion.content,
+        resultsReleasedAt: quiz.resultsReleasedAt,
+        currentSettings: sql<QuizSettings | null>`(select v.content->'settings' from quiz_version v where v.id = ${quiz.currentVersionId})`,
+      })
+      .from(quizAttempt)
+      .innerJoin(quiz, eq(quiz.id, quizAttempt.quizId))
+      .innerJoin(quizVersion, eq(quizVersion.id, quizAttempt.versionId))
+      .innerJoin(classroom, eq(classroom.id, quizAttempt.classroomId))
+      .where(eq(quizAttempt.studentId, student.id))
+      .orderBy(asc(quizAttempt.submittedAt));
+    const quizResponses = quizAttempts.length
+      ? await db
+          .select({
+            attemptId: quizResponse.attemptId,
+            itemId: quizResponse.itemId,
+            answer: quizResponse.answer,
+            autoScore: quizResponse.autoScore,
+            teacherScore: quizResponse.teacherScore,
+            teacherFeedback: quizResponse.teacherFeedback,
+          })
+          .from(quizResponse)
+          .where(inArray(quizResponse.attemptId, quizAttempts.map((a) => a.attempt.id)))
+      : [];
+    const miniAssessments = quizAttempts.map(({ attempt, classroomName, content, resultsReleasedAt, currentSettings }) => {
+      const view = studentAttemptView({
+        content,
+        settings: { releaseMode: (currentSettings ?? content.settings).releaseMode, reviewPolicy: "answers" },
+        resultsReleasedAt,
+        attempt,
+        responses: quizResponses.filter((r) => r.attemptId === attempt.id),
+      });
+      return {
+        classroom: classroomName,
+        assessment: content.title,
+        topic: content.topic,
+        attempt: view.attemptNumber,
+        submittedAt: view.submittedAt.toISOString(),
+        result: view.score ? { score: view.score.finalScore, maxScore: view.score.maxScore } : "henüz paylaşılmadı",
+        teacherFeedback: view.feedback,
+        answers: (view.items ?? []).map((i) => ({ question: i.prompt, answer: i.answer, score: i.score, teacherNote: i.feedback })),
+      };
+    });
+
     await recordAudit(db, {
       actorId: student.id,
       action: "student_data.export",
       targetType: "student_data",
       targetId: student.id,
-      details: { conversations: sessions.length, images: messages.filter((m) => m.image).length, assessments: assessments.length },
+      details: {
+        conversations: sessions.length,
+        images: messages.filter((m) => m.image).length,
+        assessments: assessments.length,
+        quizAttempts: quizAttempts.length,
+      },
     });
 
     const body = {
@@ -145,6 +204,7 @@ export async function GET(request: Request) {
         maxScore: a.maxScore,
         date: a.date,
       })),
+      miniAssessments,
       student: { name: student.name, email: student.email },
       note:
         "Web robotu konuşmaların. Ses kayıtları saklanmadığı için yer almaz. Gönderdiğin fotoğraflar mesajlarının yanında listelenir; her birini 'indir' bağlantısıyla (oturumun açıkken) indirebilirsin. Fotoğraflar, kaydedilirken konum ve kamera bilgilerinden arındırılmış hâlleridir.",

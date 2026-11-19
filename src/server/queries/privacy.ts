@@ -14,6 +14,7 @@ import {
   personaVersion,
   messageSource,
   personalizationDecision,
+  quizAttempt,
   responseReview,
   studentImage,
   user,
@@ -23,6 +24,7 @@ import { uuidSchema } from "@/lib/validation";
 import { defaultAssessmentRetentionDays } from "@/server/assessments/config";
 import { recordAudit } from "@/server/audit";
 import { defaultRetentionDays, robotHistoryRetentionDays, transcriptAccessAllowed } from "@/server/privacy/config";
+import { quizRetentionDays } from "@/server/quizzes/config";
 import { requireRole } from "@/server/session";
 
 export const REQUESTS_PAGE_SIZE = 25;
@@ -138,7 +140,7 @@ export async function getTranscript(classroomId: string, sessionId: string) {
  */
 export async function getMyDataOverview() {
   const student = await requireRole("student");
-  const [perClass, images, assessments, requests] = await Promise.all([
+  const [perClass, images, assessments, requests, quizzes] = await Promise.all([
     db
       .select({
         classroomId: classroom.id,
@@ -200,6 +202,7 @@ export async function getMyDataOverview() {
         deletedSessions: deletionRequest.deletedSessions,
         includeAssessments: deletionRequest.includeAssessments,
         deletedAssessments: deletionRequest.deletedAssessments,
+        deletedQuizAttempts: deletionRequest.deletedQuizAttempts,
         classroomName: classroom.name,
       })
       .from(deletionRequest)
@@ -207,6 +210,14 @@ export async function getMyDataOverview() {
       .where(eq(deletionRequest.studentId, student.id))
       .orderBy(desc(deletionRequest.createdAt))
       .limit(20),
+    // Own mini assessment submissions per class (formative; their own retention).
+    db
+      .select({ classroomId: classroom.id, classroomName: classroom.name, attempts: count(quizAttempt.id) })
+      .from(quizAttempt)
+      .innerJoin(classroom, eq(classroom.id, quizAttempt.classroomId))
+      .where(eq(quizAttempt.studentId, student.id))
+      .groupBy(classroom.id)
+      .orderBy(asc(classroom.name)),
   ]);
   const defaultDays = defaultRetentionDays();
   const gate = transcriptAccessAllowed();
@@ -219,11 +230,14 @@ export async function getMyDataOverview() {
     images,
     imagesShownLimit: MY_IMAGES_SHOWN,
     assessments,
-    // Classes a deletion request can name: any with conversations or results.
+    quizzes,
+    quizRetentionDays: quizRetentionDays(),
+    // Classes a deletion request can name: any with conversations, results or mini assessments.
     deletionScopes: [
       ...new Map([
         ...perClass.map((c) => [c.classroomId, c.classroomName] as const),
         ...assessments.map((a) => [a.classroomId, a.classroomName] as const),
+        ...quizzes.map((q) => [q.classroomId, q.classroomName] as const),
       ]),
     ].map(([id, name]) => ({ id, name })),
     requests,

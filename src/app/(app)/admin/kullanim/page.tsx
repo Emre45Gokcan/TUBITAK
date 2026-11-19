@@ -61,7 +61,7 @@ async function UsageAdmin() {
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Tahmini maliyet (doğrulanmamış)</dt>
-              <dd className="text-xl font-semibold tabular-nums">~{formatUsd(month.student.estimatedCost + month.preview.estimatedCost)}</dd>
+              <dd className="text-xl font-semibold tabular-nums">~{formatUsd(month.student.estimatedCost + month.preview.estimatedCost + month.assessment.estimatedCost)}</dd>
             </div>
           </dl>
         </CardContent>

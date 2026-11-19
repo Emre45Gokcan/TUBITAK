@@ -26,6 +26,7 @@ import { assessmentsEnabled, personalizationAllowed } from "@/server/assessments
 import { webRobotEnabled } from "@/server/companion/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { transcriptAccessAllowed } from "@/server/privacy/config";
+import { miniAssessmentsEnabled, quizAiEnabled } from "@/server/quizzes/config";
 import { resourcesEnabled } from "@/server/resources/storage";
 import { classSupportSuggestions } from "@/server/queries/assessments";
 import { requireRole } from "@/server/session";
@@ -53,7 +54,7 @@ async function usageTotals(where: ReturnType<typeof and>) {
     .from(usageEvent)
     .where(where)
     .groupBy(usageEvent.purpose, usageEvent.model, usageEvent.tokensMeasured);
-  const total = (purpose: "student" | "preview") => {
+  const total = (purpose: "student" | "preview" | "assessment") => {
     const rows = groups.filter((g) => g.purpose === purpose);
     return {
       turns: rows.reduce((s, r) => s + r.turns, 0),
@@ -77,7 +78,7 @@ async function usageTotals(where: ReturnType<typeof and>) {
       ),
     };
   };
-  return { student: total("student"), preview: total("preview") };
+  return { student: total("student"), preview: total("preview"), assessment: total("assessment") };
 }
 
 /**
@@ -216,6 +217,8 @@ export async function getControlCenter(classroomId: string) {
       personalization: personalizationAllowed(),
       transcripts: transcriptAccessAllowed(),
       resources: resourcesEnabled(),
+      miniAssessments: miniAssessmentsEnabled(),
+      quizAi: quizAiEnabled(),
     },
     resources: {
       active: resourceRows.filter((r) => !r.archivedAt).length,

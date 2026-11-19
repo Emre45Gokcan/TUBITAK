@@ -32,7 +32,7 @@ export default function MyDataPage() {
 }
 
 async function MyData() {
-  const { classes, images, imagesShownLimit, assessments, deletionScopes, requests, pending } = await getMyDataOverview();
+  const { classes, images, imagesShownLimit, assessments, quizzes, quizRetentionDays, deletionScopes, requests, pending } = await getMyDataOverview();
   const totalImages = classes.reduce((sum, c) => sum + c.images, 0);
   return (
     <>
@@ -159,11 +159,33 @@ async function MyData() {
         </Card>
       )}
 
+      {quizzes.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Mini değerlendirme yanıtların</CardTitle>
+            <CardDescription>
+              Öğretmenlerinin hazırladığı kısa değerlendirmelere verdiğin yanıtlar ve sonuçları. Resmî ölçme sonuçlarından
+              ayrıdır, gönderildikten {quizRetentionDays} gün sonra otomatik silinir. Ayrıntıları dışa aktarmada bulabilirsin.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="grid gap-1 text-sm" data-testid="my-quiz-data">
+              {quizzes.map((q) => (
+                <li key={q.classroomId}>
+                  {q.classroomName}: {q.attempts} gönderim
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Silme talebi</CardTitle>
           <CardDescription>
-            Konuşmalarının saklama süresinden önce silinmesini isteyebilirsin; istersen ölçme sonuçlarını da ekleyebilirsin.
+            Konuşmalarının ve mini değerlendirme yanıtlarının saklama süresinden önce silinmesini isteyebilirsin; istersen
+            ölçme sonuçlarını da ekleyebilirsin.
             Talebini okul yöneticisi inceler; tamamlanınca seçtiğin veriler ve onlara bağlı her şey (fotoğraflar dahil)
             silinir.
           </CardDescription>
@@ -184,6 +206,7 @@ async function MyData() {
                   {r.status === "completed" && (
                     <span className="text-xs">
                       ({r.deletedSessions} konuşma
+                      {r.deletedQuizAttempts !== null && `, ${r.deletedQuizAttempts} değerlendirme gönderimi`}
                       {r.deletedAssessments !== null && `, ${r.deletedAssessments} ölçme sonucu`} silindi)
                     </span>
                   )}

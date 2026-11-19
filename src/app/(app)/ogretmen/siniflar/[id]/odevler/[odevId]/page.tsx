@@ -14,6 +14,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ASSIGNMENT_FIELD_LABELS, helpSummary } from "@/lib/assignment";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { QUIZ_STATUS_LABELS } from "@/lib/quiz";
 import { RETRIEVAL_RULE, SOURCES_MODE_LABELS, sourceLocation } from "@/lib/resources";
 import { ANSWER_POLICY_LABELS, RESPONSE_LENGTH_LABELS, SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import { publishAssignmentAction, setAssignmentArchivedAction } from "@/server/actions/assignments";
@@ -21,6 +22,7 @@ import { assessmentsEnabled } from "@/server/assessments/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { getPersonalizationPreview } from "@/server/queries/assessments";
 import { getTeacherAssignment } from "@/server/queries/assignments";
+import { listAssignmentQuizzes } from "@/server/queries/quizzes";
 import { getAssignmentSources } from "@/server/queries/resources";
 
 export const metadata: Metadata = { title: "Ödev" };
@@ -64,6 +66,7 @@ async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/s
   const { ogrenci, kaynakAra } = await searchParams;
   const data = await getTeacherAssignment(id, odevId);
   const sources = await getAssignmentSources(id, odevId, typeof kaynakAra === "string" ? kaynakAra : undefined);
+  const quizzes = await listAssignmentQuizzes(odevId, "teacher");
   const { assignment: a, classroom, status, effective } = data;
   const base = `/ogretmen/siniflar/${classroom.id}/odevler/${a.id}`;
   const fields = { assignmentId: a.id };
@@ -275,6 +278,36 @@ async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/s
               )}
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Mini değerlendirmeler</CardTitle>
+          <CardDescription>
+            Bu ödevle ilgili öğrenmeyi ölçen kısa değerlendirmeler (robotla sohbetten ayrı bir kanıt).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-2 text-sm" data-testid="assignment-quizzes">
+          {quizzes.length === 0 ? (
+            <p className="text-muted-foreground">Bu ödeve bağlı mini değerlendirme yok.</p>
+          ) : (
+            <ul className="grid gap-1">
+              {quizzes.map((quiz) => (
+                <li key={quiz.id}>
+                  <Link href={`/ogretmen/siniflar/${classroom.id}/degerlendirmeler/${quiz.id}`} className="underline underline-offset-2">
+                    {quiz.title}
+                  </Link>{" "}
+                  <span className="text-muted-foreground">· {QUIZ_STATUS_LABELS[quiz.status]}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div>
+            <Link href={`/ogretmen/siniflar/${classroom.id}/degerlendirmeler`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Mini değerlendirme oluştur
+            </Link>
+          </div>
         </CardContent>
       </Card>
 

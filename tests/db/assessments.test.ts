@@ -421,7 +421,7 @@ describe("retention, export and deletion requests", () => {
       expect.objectContaining({ classroom: s.room.name, assessment: "1. Yazılı", subject: "matematik", topic: "Eğim", score: 45, maxScore: 100 }),
     ]);
     const [event] = await db.select().from(auditEvent).where(eq(auditEvent.action, "student_data.export"));
-    expect(event.details).toEqual({ conversations: 0, images: 0, assessments: 1 });
+    expect(event.details).toEqual({ conversations: 0, images: 0, assessments: 1, quizAttempts: 0 });
   });
 
   it("a deletion request removes results only when the student included them", async () => {
@@ -435,12 +435,12 @@ describe("retention, export and deletion requests", () => {
 
     signInAs(s.a);
     expect((await createDeletionRequestAction({}, form({ scope: s.room.id }))).success).toBeTruthy();
-    expect((await complete()).success).toMatch(/0 konuşma silindi/);
+    expect((await complete()).success).toMatch(/0 konuşma, 0 değerlendirme gönderimi silindi/);
     expect(await count("assessment_record")).toBe(2);
 
     signInAs(s.a);
     expect((await createDeletionRequestAction({}, form({ scope: "all", includeAssessments: "on" }))).success).toBeTruthy();
-    expect((await complete()).success).toMatch(/0 konuşma ve 1 ölçme sonucu silindi/);
+    expect((await complete()).success).toMatch(/0 konuşma, 0 değerlendirme gönderimi ve 1 ölçme sonucu silindi/);
     expect((await db.select().from(assessmentRecord)).map((r) => r.studentId)).toEqual([s.b.id]);
     const [done] = await db
       .select()
@@ -448,7 +448,7 @@ describe("retention, export and deletion requests", () => {
       .where(and(eq(deletionRequest.studentId, s.a.id), eq(deletionRequest.includeAssessments, true)));
     expect(done).toMatchObject({ status: "completed", deletedAssessments: 1 });
     const events = await db.select().from(auditEvent).where(eq(auditEvent.action, "deletion_request.complete"));
-    expect(events.map((e) => e.details)).toContainEqual({ deletedSessions: 0, deletedImages: 0, deletedAssessments: 1 });
+    expect(events.map((e) => e.details)).toContainEqual({ deletedSessions: 0, deletedImages: 0, deletedQuizAttempts: 0, deletedAssessments: 1 });
   });
 
   it("no grade, name or note ever reaches the audit log", async () => {

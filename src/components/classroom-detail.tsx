@@ -149,7 +149,7 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
             </CardTitle>
             <CardDescription>
               Robot sohbeti, ödev ayarları, fotoğraf izinleri, kişiselleştirme, ders kaynakları, günlük kullanım
-              sınırları ve tahmini maliyet tek sayfada.
+              sınırları ve tahmini maliyet tek sayfada. Öğrenme kanıtı için mini değerlendirmeler ayrı sayfadadır.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
@@ -158,6 +158,9 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
             </Link>
             <Link href={`/ogretmen/siniflar/${c.id}/kaynaklar`} className={buttonVariants({ size: "sm", variant: "outline" })}>
               Ders kaynakları
+            </Link>
+            <Link href={`/ogretmen/siniflar/${c.id}/degerlendirmeler`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+              Mini değerlendirmeler
             </Link>
           </CardContent>
         </Card>

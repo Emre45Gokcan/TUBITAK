@@ -2,7 +2,7 @@
 
 Status:
 - **7B is implemented** on `feature/teacher-rag` (see "7B as built" below and the README section).
-- **7C is a plan only.** It starts on its own branch from `feature/teacher-rag` after approval.
+- **7C is implemented** on `feature/mini-assessments` (see "7C as built" below and the README section).
 
 Both follow the same rules as every phase:
 - mock AI and synthetic data only;
@@ -111,7 +111,23 @@ them automatically. A per-class cap on resources and pages keeps storage bounded
 
 ---
 
+## 7C as built (differences from the plan below)
+
+| Plan | Built | Why |
+|---|---|---|
+| Teach-back can also run inside the chat | A **separate written form** only | Phase 7C decision: live chat stays out of assessment |
+| `quiz_item` inside the version JSON | Same: items with stable ids live in the draft and in each immutable `quiz_version` | |
+| Attempts with a time window and one submission | No time window; **1–5 attempts** set by the teacher; answers sent at once (no half-saved attempt); a unique attempt number per student blocks concurrent extra attempts | Teacher decision on attempts; simpler and race-free |
+| AI score suggestion visible as "Yapay zekâ önerisi" | Same, teacher-triggered per submission; stored apart from the teacher score; never shown to students; the teacher enters or confirms every written score | |
+| AI-drafted questions | Same: added as unapproved drafts; publishing is blocked until each is approved or edited | |
+| Explicit export of confirmed scores to official results | **Not built**: quiz scores never reach `assessment_record` | Phase 7C decision: no automatic transfer; a manual export path needs its own decision |
+| Students see scores per teacher choice | Release mode (on scoring / when released) and review policy (score only / answers / answers and key) | |
+| Retention like assessment results | **Own retention, 90 days** (`QUIZ_RETENTION_DAYS`, provisional), by submission date | Phase 7C decision |
+| AI scoring in the usage meter as its own turn type | `usage_event.purpose = 'assessment'` (the teacher's own use; never in students' budgets) | |
+
 ## Phase 7C: mini assessments, teach-back and evidence of learning
+
+(The original plan, kept for reference.)
 
 ### Goal
 

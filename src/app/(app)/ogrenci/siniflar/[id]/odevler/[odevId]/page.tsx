@@ -11,6 +11,7 @@ import { helpSummary } from "@/lib/assignment";
 import { formatDateTime } from "@/lib/format";
 import { SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import { getStudentAssignment } from "@/server/queries/assignments";
+import { listAssignmentQuizzes } from "@/server/queries/quizzes";
 
 export const metadata: Metadata = { title: "Ödev" };
 
@@ -25,6 +26,7 @@ export default function StudentAssignmentPage({ params }: PageProps<"/ogrenci/si
 async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[id]/odevler/[odevId]">, "params">) {
   const { id, odevId } = await params;
   const a = await getStudentAssignment(id, odevId);
+  const quizzes = await listAssignmentQuizzes(a.id, "student");
 
   return (
     <div className="grid gap-6">
@@ -67,6 +69,26 @@ async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[
           {helpSummary(a.effective)} Ödevi senin yerine yapmaz; kendi çözümünü kurmana yardım eder.
         </CardContent>
       </Card>
+
+      {quizzes.length > 0 && (
+        <Card data-testid="assignment-quizzes">
+          <CardHeader>
+            <CardTitle>Bu ödevin mini değerlendirmeleri</CardTitle>
+            <CardDescription>Ne öğrendiğini görmen için kısa değerlendirmeler; robotla sohbetten ayrıdır.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="grid gap-1 text-sm">
+              {quizzes.map((quiz) => (
+                <li key={quiz.id}>
+                  <Link href={`/ogrenci/siniflar/${a.classroom.id}/degerlendirmeler/${quiz.id}`} className="underline underline-offset-2">
+                    {quiz.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       {!a.available ? (
         <Card>

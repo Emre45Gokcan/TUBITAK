@@ -397,7 +397,7 @@ Budgets have three layers, and the strictest wins:
 
 Teachers ask for more through *Daha yüksek sınır iste*: only values above what they may set and within the ceiling, with a reason, one open request per class. An admin approves (values capped by the current ceiling) or rejects with a reason the teacher sees. Lowering a ceiling caps every class at once. All changes are audited with numbers only.
 
-Source-grounded answers (7B) are described below. Mini assessments with teach-back (7C) are planned in [Docs/phase-7b-7c-plan.md](Docs/phase-7b-7c-plan.md) and not implemented yet.
+Source-grounded answers (7B) and mini assessments (7C) are described below; [Docs/phase-7b-7c-plan.md](Docs/phase-7b-7c-plan.md) records how each was built against its plan.
 
 ### Privacy of usage data
 
@@ -429,11 +429,60 @@ Teachers upload their own learning materials to a class (*Ders kaynakları*, `/o
 
 The feature is gated by `RESOURCES_ENABLED`: on locally, off on every Vercel deployment until it is `1` *and* `RESOURCE_STORAGE=vercel-blob` points at a private Blob store. When off, nothing can be uploaded and no assignment retrieves (its setting is kept).
 
+## Mini assessments and evidence of learning (Phase 7C)
+
+Teachers build short formative checks for their own classes (*Mini değerlendirmeler*, `/ogretmen/siniflar/[id]/degerlendirmeler`, linked from the class page and assignment pages). Students answer them at `/ogrenci/siniflar/[id]/degerlendirmeler`. **Learning is measured only by these results: the number of robot conversations is never treated as evidence of learning**, and nothing here is combined with chat usage.
+
+### Questions, versions and settings
+
+- **Three types:**
+  - multiple choice (2–6 options, one correct, 1–20 points, an optional explanation);
+  - short answer;
+  - teach-back ("explain it in your own words"), a separate written form, not the chat.
+
+  Written types are scored against a rubric of 1–6 criteria written as "points | description" (0.5 steps, at most 20 per question). A teacher-only model answer is optional, and criteria can be shown to students without their points.
+- **Quiz details:** title, learning objective, topic, subject and grade, plus an optional assignment of the same class (enforced by a composite foreign key).
+- **Settings:**
+  - attempts allowed (1–5);
+  - when results are visible: as soon as everything is scored, or only when the teacher releases them;
+  - what students may review: score only; also their answers with per-question scores and feedback; or also the correct multiple-choice option and its explanation.
+- **Immutable versions:** teachers edit a draft, preview it exactly as students would see it, then publish. Each publish creates a new `quiz_version`, which can never be changed (trigger), and attempts point at the version they answered. Editing never changes existing results. A student who answers a version replaced in the meantime is asked to reload.
+- **Archive:** stops new attempts; students keep access to their own results.
+
+### Scoring, AI help and review
+
+- **Multiple choice** is scored on the server from the version's key: a measured result.
+- **Written answers** have no score until the teacher enters one. An attempt is "scored" only when every answer has a final score.
+- **AI help** (mock locally; off on Vercel until `MINI_ASSESSMENT_AI_ENABLED=1`):
+  - **Drafting:** question and rubric drafts are added as *unapproved* items. Publishing is blocked until the teacher approves or edits each one.
+  - **Score suggestions:** for written answers, a score and feedback suggestion, sent with the question, rubric and answer only (no name). Suggestions are stored apart from the teacher's score, labelled as AI, never shown to students, and never applied without the teacher entering or confirming every score.
+
+  AI output is checked like teacher input: drafts go through the same validation, and suggestions are clamped to the question's range. Student answers are untrusted data in their own block. AI use is metered as the teacher's own (`usage_event.purpose = 'assessment'`), never against students' budgets.
+- **Students never receive:** answer keys, explanations before release, rubric points, private criteria, model answers, AI suggestions or anyone else's answers. The student view and the result view are built from allow-lists (`studentView`, `studentAttemptView` in `src/lib/quiz.ts`).
+- **Submission integrity:**
+  - submissions are checked on the server: enrolled, published, not archived, current version, valid options, length limits;
+  - attempt numbers are unique per student, so concurrent submissions can't exceed the limit;
+  - a student's answer and its automatic score can't be changed afterwards (trigger).
+- **Official records:** quiz results are never copied into the official assessment records (`assessment_record`).
+
+### Analytics (rule-based, no AI)
+
+- **Evidence by topic:** each student's first and latest scored result, then a class average only when at least the class's minimum group size (default 5) has results. A rule-based indicator appears when that average is under the class threshold. Single results are never turned into ability labels.
+- **Per question** (current version, again only with enough students): share correct and option counts for multiple choice, and the confirmed average for written questions.
+
+### Privacy
+
+- **Retention:** submissions are formative data, kept for `QUIZ_RETENTION_DAYS` (provisional default 90) from submission. This is separate from conversations and from official records, whose own rules are unchanged. Quizzes and versions are teacher content and are kept.
+- **Export:** the student's export includes their submissions. Answers are always included; scores and feedback only once released. AI suggestions, keys and rubrics are never included.
+- **Deletion requests:** a completed request deletes the student's submissions in its scope (counted in `deletion_request.deleted_quiz_attempts`). Official records go only when requested and admin-approved, as before.
+- **Audit:** events hold ids and counts only: no answers, names, scores or feedback.
+
 ## Privacy notes (read before using real student data)
 
 - **Shared memory on the physical robot.** The robot doesn't know who is speaking. With *Konuşma geçmişini sakla* on (the default for new robots), every person who talks to one robot ends up in the same `robot_message` history, and the last 20 messages are sent to Claude in the next person's conversation. One student's words can therefore reach another student's answers, and admins can read the whole history. **Until per-student isolation exists, turn memory off on any robot used by more than one student, and don't run multi-student sessions on a physical robot.** The dashboard shows this warning next to the setting.
 - **Web robot data.** Stored per student and class: the transcript or typed text of each turn and the reply (`learning_session`, `learning_message`), plus photos sent in assignments that allow them (cleaned JPEG in private storage, facts in `student_image`). Not stored: the student's voice, teacher preview photos, or any photo metadata. A photo can still *show* personal data (a name on the page, a face); students are told not to include it, and the AI is told not to repeat it, but nothing detects it automatically. Spoken replies can be fetched for 10 minutes; expired ones are deleted by the next web robot request. Deleting a user or class deletes their conversations (`on delete cascade`).
 - **Phase 4 added** configurable retention with automatic cleanup, student export and deletion requests, admin-gated and audited transcript access, and student notices about who can read conversations. **Still not done:** consent records (parent/student acknowledgement), account deletion and admin-side export for a whole account, the school's retention period and policy texts, and a KVKK review. Retention defaults are provisional. Use synthetic data only until the school has approved the policy and lawful basis.
+- **Mini assessments (Phase 7C)** hold students' written answers and teachers' scores. AI score suggestions send written answers (without names) to the AI provider only when a teacher asks, and only where `MINI_ASSESSMENT_AI_ENABLED` allows it; keep it off for real students until the school's agreement with the provider covers it. The 90-day retention is provisional.
 - **Teacher resources (Phase 7B)** are teacher material, not student data: kept until the teacher deletes them (or the class or account is deleted), not subject to conversation retention. Excerpts shown under replies are stored with the conversation and follow its retention. Teachers are asked not to upload files with student data; nothing scans for it automatically. Retrieved excerpts reach the AI provider like the rest of the prompt.
 - **Assessment results (Phase 6)** are grade data. Teachers import them only for their own class, and only the class's teacher and the student see them. Their retention is separate from conversations; the audit log never holds grades. Personalization sends the AI only topic, date and result range of the student's own matching results, and only where the platform gate, the class and the assignment all allow it. **Keep `PERSONALIZATION_ENABLED` off for real students** until consent records, school authorization and a lawful basis exist. Even then, a result range is still personal data that reaches the AI provider; the school's agreement with the provider has to cover it.
 

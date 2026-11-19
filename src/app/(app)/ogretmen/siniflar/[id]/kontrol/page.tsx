@@ -166,6 +166,20 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
                 <TableCell>Platform (RESOURCES_ENABLED ve özel depolama); ödev başına öğretmen</TableCell>
               </TableRow>
               <TableRow>
+                <TableCell>Mini değerlendirmeler</TableCell>
+                <TableCell data-testid="mini-assessments-gate">
+                  <OnOff on={data.gates.miniAssessments} />
+                </TableCell>
+                <TableCell>Platform (MINI_ASSESSMENTS_ENABLED); değerlendirme başına öğretmen</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell>Değerlendirmede yapay zekâ yardımı (taslak soru, puan önerisi)</TableCell>
+                <TableCell>
+                  <OnOff on={data.gates.quizAi} />
+                </TableCell>
+                <TableCell>Platform (MINI_ASSESSMENT_AI_ENABLED); öneriler her zaman öğretmen onayı ister</TableCell>
+              </TableRow>
+              <TableRow>
                 <TableCell>Konuşma metinlerine erişim</TableCell>
                 <TableCell data-testid="transcript-status">
                   <OnOff
@@ -470,6 +484,14 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
                       </TableCell>
                     ))}
                   </TableRow>
+                  <TableRow>
+                    <TableCell>Değerlendirme yardımı (öğretmen, yapay zekâ)</TableCell>
+                    {periods.map(([period, totals]) => (
+                      <TableCell key={period} className="text-right tabular-nums">
+                        {totals.assessment.turns}
+                      </TableCell>
+                    ))}
+                  </TableRow>
                 </TableBody>
               </Table>
             </div>
@@ -483,7 +505,7 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
               {periods.map(([label, totals]) => (
                 <div key={label} className="grid gap-0.5">
                   <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="tabular-nums">~{formatUsd(totals.student.estimatedCost + totals.preview.estimatedCost)}</dd>
+                  <dd className="tabular-nums">~{formatUsd(totals.student.estimatedCost + totals.preview.estimatedCost + totals.assessment.estimatedCost)}</dd>
                 </div>
               ))}
             </dl>
@@ -491,10 +513,10 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
               Doğrulanmamış liste fiyatı varsayımlarıyla hesaplanır (Claude jetonları, konuşmadan yazıya çevirme ve sesli
               yanıt; ses fiyatları bu kurulum için hiç doğrulanmadı). Son 30
               günün jetonlarının{" "}
-              {usage.month.student.tokens + usage.month.preview.tokens
+              {usage.month.student.tokens + usage.month.preview.tokens + usage.month.assessment.tokens
                 ? Math.round(
-                    ((usage.month.student.measuredTokens + usage.month.preview.measuredTokens) /
-                      (usage.month.student.tokens + usage.month.preview.tokens)) *
+                    ((usage.month.student.measuredTokens + usage.month.preview.measuredTokens + usage.month.assessment.measuredTokens) /
+                      (usage.month.student.tokens + usage.month.preview.tokens + usage.month.assessment.tokens)) *
                       100,
                   )
                 : 0}

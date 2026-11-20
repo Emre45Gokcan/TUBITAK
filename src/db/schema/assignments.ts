@@ -2,6 +2,7 @@
 import { relations } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgEnum, pgTable, smallint, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
 // Relative imports: drizzle-kit loads schema files without the "@/" path alias.
+import type { AgentConfig } from "../../lib/agent";
 import type { AssignmentPolicy } from "../../lib/assignment";
 import { user } from "./auth";
 import { classroom } from "./classes";
@@ -55,6 +56,13 @@ export const assignment = pgTable(
      * sources. Both are instructions to the model; retrieval itself is done by the server.
      */
     sourcesMode: sourcesMode("sources_mode").default("off").notNull(),
+    /**
+     * Teacher-supervised agentic assistance (Phase 8A): the teacher's explicit configuration (null
+     * until saved once) and the on/off switch (off by default; switching off needs no revision and
+     * applies to the next step of a running decision).
+     */
+    agentConfig: jsonb("agent_config").$type<AgentConfig>(),
+    agentEnabled: boolean("agent_enabled").default(false).notNull(),
     /** Incremented on every saved change; each learning session records the revision it ran under. */
     revision: integer("revision").default(1).notNull(),
     publishedAt: timestamp("published_at", { withTimezone: true }),

@@ -1,4 +1,4 @@
-import { BookOpenIcon, ExternalLinkIcon, GaugeIcon, InfoIcon, LockIcon, ShieldCheckIcon } from "lucide-react";
+import { BookOpenIcon, BotIcon, ExternalLinkIcon, GaugeIcon, InfoIcon, LockIcon, ShieldCheckIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -19,6 +19,7 @@ import { SOURCES_MODE_LABELS } from "@/lib/resources";
 import { USAGE_LIMIT_KEYS, USAGE_LIMIT_LABELS, formatUsd } from "@/lib/usage";
 import { setPersonalizationAction } from "@/server/actions/assessments";
 import { setAiEnabledAction, setGeneralChatAction } from "@/server/actions/classrooms";
+import { setClassroomAgentAction } from "@/server/actions/agent";
 import { setAssignmentAiSettingAction } from "@/server/actions/control-center";
 import { getControlCenter } from "@/server/queries/control-center";
 
@@ -49,6 +50,9 @@ const HISTORY_LABELS: Record<string, string> = {
   "usage_limit_request.create": "Sınır artışı istendi",
   "usage_limit_request.approve": "Sınır artışı onaylandı (yönetici)",
   "usage_limit_request.reject": "Sınır artışı reddedildi (yönetici)",
+  "classroom.agent_enabled": "Ajan sınıfta açıldı",
+  "classroom.agent_disabled": "Ajan sınıfta kapatıldı",
+  "assignment.agent_disabled": "Ajan bir ödevde hemen kapatıldı",
   "resource.upload": "Ders kaynağı yüklendi",
   "resource.replace": "Ders kaynağının dosyası değiştirildi",
   "resource.rename": "Ders kaynağının başlığı değiştirildi",
@@ -166,6 +170,13 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
                 <TableCell>Platform (RESOURCES_ENABLED ve özel depolama); ödev başına öğretmen</TableCell>
               </TableRow>
               <TableRow>
+                <TableCell>Öğretmen denetimli ajan</TableCell>
+                <TableCell data-testid="agent-gate">
+                  <OnOff on={data.gates.agent} />
+                </TableCell>
+                <TableCell>Platform (yönetici anahtarı ve AGENTIC_ENABLED); sınıf ve ödev başına öğretmen</TableCell>
+              </TableRow>
+              <TableRow>
                 <TableCell>Mini değerlendirmeler</TableCell>
                 <TableCell data-testid="mini-assessments-gate">
                   <OnOff on={data.gates.miniAssessments} />
@@ -274,6 +285,7 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
                   <TableHead>Fotoğraf</TableHead>
                   <TableHead>Kişiselleştirme</TableHead>
                   <TableHead>Ders kaynakları</TableHead>
+                  <TableHead>Ajan</TableHead>
                   <TableHead>Yardım kuralları (talimat)</TableHead>
                 </TableRow>
               </TableHeader>
@@ -345,6 +357,11 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
                           {toggle("personalization", a.personalization === "topic" ? "off" : "topic", a.personalization === "topic" ? "Kapat" : "Aç")}
                         </span>
                       </TableCell>
+                      <TableCell className="text-xs" data-testid="assignment-agent">
+                        <Link href={`/ogretmen/siniflar/${c.id}/odevler/${a.id}#ajan`} className="underline underline-offset-2">
+                          {!a.agentConfigured ? "Yapılandırılmadı" : a.agentEnabled && c.agentEnabled && data.gates.agent ? "Açık" : a.agentEnabled ? "Ödevde açık (etkili değil)" : "Kapalı"}
+                        </Link>
+                      </TableCell>
                       <TableCell className="text-xs" data-testid="assignment-sources">
                         <Link href={`/ogretmen/siniflar/${c.id}/odevler/${a.id}#kaynaklar`} className="underline underline-offset-2">
                           {a.sourcesMode === "off"
@@ -361,6 +378,34 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
               </TableBody>
             </Table>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BotIcon className="size-4" aria-hidden />
+            Öğretmen denetimli ajan
+          </CardTitle>
+          <CardDescription>
+            Açıkken, her ödev için ayrıca yapılandırıp açtığınız ödevlerde ajan, izin verdiğiniz salt okunur araçlarla bir
+            öğretim stratejisi seçer. Not, ödev, değerlendirme ve profil değiştiremez. Kapattığınızda sonraki mesajlar hemen
+            sabit personayla yanıtlanır.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-3 text-sm">
+          <span data-testid="classroom-agent-status">
+            Sınıfta: <OnOff on={c.agentEnabled} />
+            {!data.gates.agent && " (platformda kapalı)"}
+          </span>
+          <ActionButton
+            action={setClassroomAgentAction}
+            fields={{ classroomId: c.id, enabled: String(!c.agentEnabled) }}
+            variant={c.agentEnabled ? "destructive" : "outline"}
+            size="sm"
+          >
+            {c.agentEnabled ? "Ajanı sınıfta kapat" : "Ajanı sınıfta aç"}
+          </ActionButton>
         </CardContent>
       </Card>
 
@@ -485,6 +530,14 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
                     ))}
                   </TableRow>
                   <TableRow>
+                    <TableCell>Ajan karar adımları</TableCell>
+                    {periods.map(([period, totals]) => (
+                      <TableCell key={period} className="text-right tabular-nums">
+                        {totals.agent.turns}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                  <TableRow>
                     <TableCell>Değerlendirme yardımı (öğretmen, yapay zekâ)</TableCell>
                     {periods.map(([period, totals]) => (
                       <TableCell key={period} className="text-right tabular-nums">
@@ -505,7 +558,7 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
               {periods.map(([label, totals]) => (
                 <div key={label} className="grid gap-0.5">
                   <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="tabular-nums">~{formatUsd(totals.student.estimatedCost + totals.preview.estimatedCost + totals.assessment.estimatedCost)}</dd>
+                  <dd className="tabular-nums">~{formatUsd(totals.student.estimatedCost + totals.preview.estimatedCost + totals.assessment.estimatedCost + totals.agent.estimatedCost)}</dd>
                 </div>
               ))}
             </dl>
@@ -513,10 +566,10 @@ async function ControlCenter({ params }: Pick<Params, "params">) {
               Doğrulanmamış liste fiyatı varsayımlarıyla hesaplanır (Claude jetonları, konuşmadan yazıya çevirme ve sesli
               yanıt; ses fiyatları bu kurulum için hiç doğrulanmadı). Son 30
               günün jetonlarının{" "}
-              {usage.month.student.tokens + usage.month.preview.tokens + usage.month.assessment.tokens
+              {usage.month.student.tokens + usage.month.preview.tokens + usage.month.assessment.tokens + usage.month.agent.tokens
                 ? Math.round(
-                    ((usage.month.student.measuredTokens + usage.month.preview.measuredTokens + usage.month.assessment.measuredTokens) /
-                      (usage.month.student.tokens + usage.month.preview.tokens + usage.month.assessment.tokens)) *
+                    ((usage.month.student.measuredTokens + usage.month.preview.measuredTokens + usage.month.assessment.measuredTokens + usage.month.agent.measuredTokens) /
+                      (usage.month.student.tokens + usage.month.preview.tokens + usage.month.assessment.tokens + usage.month.agent.tokens)) *
                       100,
                   )
                 : 0}

@@ -26,6 +26,7 @@ import { assessmentsEnabled, personalizationAllowed } from "@/server/assessments
 import { webRobotEnabled } from "@/server/companion/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { transcriptAccessAllowed } from "@/server/privacy/config";
+import { agentPlatformEnabled } from "@/server/agent/config";
 import { miniAssessmentsEnabled, quizAiEnabled } from "@/server/quizzes/config";
 import { resourcesEnabled } from "@/server/resources/storage";
 import { classSupportSuggestions } from "@/server/queries/assessments";
@@ -54,7 +55,7 @@ async function usageTotals(where: ReturnType<typeof and>) {
     .from(usageEvent)
     .where(where)
     .groupBy(usageEvent.purpose, usageEvent.model, usageEvent.tokensMeasured);
-  const total = (purpose: "student" | "preview" | "assessment") => {
+  const total = (purpose: "student" | "preview" | "assessment" | "agent") => {
     const rows = groups.filter((g) => g.purpose === purpose);
     return {
       turns: rows.reduce((s, r) => s + r.turns, 0),
@@ -78,7 +79,7 @@ async function usageTotals(where: ReturnType<typeof and>) {
       ),
     };
   };
-  return { student: total("student"), preview: total("preview"), assessment: total("assessment") };
+  return { student: total("student"), preview: total("preview"), assessment: total("assessment"), agent: total("agent") };
 }
 
 /**
@@ -98,6 +99,7 @@ export async function getControlCenter(classroomId: string) {
       transcriptAccess: classroom.transcriptAccess,
       transcriptAccessBasis: classroom.transcriptAccessBasis,
       personalizationEnabled: classroom.personalizationEnabled,
+      agentEnabled: classroom.agentEnabled,
       usageLimits: classroom.usageLimits,
       supportRules: classroom.supportRules,
     })
@@ -124,6 +126,8 @@ export async function getControlCenter(classroomId: string) {
         imagesEnabled: assignment.imagesEnabled,
         personalization: assignment.personalization,
         sourcesMode: assignment.sourcesMode,
+        agentEnabled: assignment.agentEnabled,
+        agentConfigured: sql<boolean>`${assignment.agentConfig} is not null`,
         policy: assignment.policy,
         personaId: persona.id,
         personaVersion: personaVersion.version,
@@ -219,6 +223,7 @@ export async function getControlCenter(classroomId: string) {
       resources: resourcesEnabled(),
       miniAssessments: miniAssessmentsEnabled(),
       quizAi: quizAiEnabled(),
+      agent: await agentPlatformEnabled(),
     },
     resources: {
       active: resourceRows.filter((r) => !r.archivedAt).length,

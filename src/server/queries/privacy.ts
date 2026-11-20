@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
 import {
+  agentDecision,
   assessmentRecord,
   assignment,
   auditEvent,
@@ -82,10 +83,13 @@ export async function getTranscript(classroomId: string, sessionId: string) {
       createdAt: learningMessage.createdAt,
       imageId: studentImage.id,
       personalization: personalizationDecision.context,
+      agentExplanation: agentDecision.explanation,
+      agentOutcome: agentDecision.outcome,
     })
     .from(learningMessage)
     .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
     .leftJoin(personalizationDecision, eq(personalizationDecision.messageId, learningMessage.id))
+    .leftJoin(agentDecision, eq(agentDecision.messageId, learningMessage.id))
     .where(eq(learningMessage.sessionId, session.id))
     .orderBy(asc(learningMessage.createdAt))
     .limit(MAX_TRANSCRIPT_MESSAGES);

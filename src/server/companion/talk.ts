@@ -1,13 +1,14 @@
 import "server-only";
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { companionAudio, learningMessage, learningSession, messageSource, personalizationDecision, studentImage } from "@/db/schema";
+import { agentDecision, companionAudio, learningMessage, learningSession, messageSource, personalizationDecision, studentImage } from "@/db/schema";
 import type { CitedSource } from "@/lib/resources";
 import { COMPANION_MAX_RECORDING_SECONDS } from "@/lib/companion-config";
 import { imageStore } from "@/server/images/config";
 import { attachPendingImage, discardPendingImage, storePendingImage } from "@/server/images/lifecycle";
 import type { ProcessedImage } from "@/server/images/process";
 import type { AppliedPersonalization } from "@/server/personalization/resolve";
+import type { AgentTurn } from "@/server/agent/run";
 import { type SourceScope, retrieveSources } from "@/server/resources/retrieve";
 import { RobotApiError } from "@/server/robot/errors";
 import { aiProviders } from "@/server/robot/providers";
@@ -35,6 +36,10 @@ export type CompanionTalkResult = {
   metering: Awaited<ReturnType<typeof runTurn>>["metering"] & { model: string };
   /** Sources the reply cited (validated), for display; null when the chat doesn't use sources. */
   sources: CitedSource[] | null;
+  /** The agent's decision for this turn (null when the agent didn't run). */
+  agent: { outcome: "adapted" | "fallback"; strategy: string | null; explanation: string } | null;
+  /** The reply was shaped by results (the usual personalization, or the agent's result summary). */
+  personalized: boolean;
 };
 
 /** The assignment a student turn runs under (from the database, never from the request). */
@@ -127,6 +132,11 @@ export async function companionTalk(
      * from the resolved assignment. Previews retrieve too but store nothing.
      */
     sources?: SourceScope | null;
+    /**
+     * Teacher-supervised agent for this assignment turn (student or preview), when every switch is
+     * on and the teacher configured it. Previews run it but store nothing.
+     */
+    agent?: AgentTurn | null;
   },
   config: TurnConfig = WEB_ROBOT_CONFIG,
   providers: TurnProviders = aiProviders,
@@ -165,6 +175,7 @@ export async function companionTalk(
         maxRecordingSeconds: COMPANION_MAX_RECORDING_SECONDS,
         image: image ? { data: image.data, mediaType: image.contentType, width: image.width, height: image.height } : null,
         retrieve: request.sources ? (text, history) => retrieveSources(request.sources!, text, history) : undefined,
+        adapt: request.agent ? (text, history) => request.agent!.adapt(text, history) : undefined,
       },
       providers,
     );
@@ -201,7 +212,28 @@ export async function companionTalk(
         const said = rows.find((r) => r.role === "user")!;
         const attached = pendingKey && image ? await attachPendingImage(tx, said.id, pendingKey, image) : null;
         const replyId = rows.find((r) => r.role === "assistant")!.id;
-        if (assigned && request.personalization) {
+        const adapted = turn.adaptation?.personality != null;
+        if (assigned && turn.adaptation) {
+          // Codes, counts and server summaries only; deleted with the message.
+          const { record } = turn.adaptation;
+          await tx.insert(agentDecision).values({
+            messageId: replyId,
+            classroomId: studentAccess.classroom.id,
+            assignmentId: assigned.id,
+            studentId: access.user.id,
+            outcome: record.outcome,
+            fallbackReason: record.fallbackReason,
+            strategy: record.strategy,
+            rationale: record.rationale,
+            steps: record.steps,
+            explanation: record.explanation.slice(0, 2000),
+            planner: record.planner,
+            model: record.model,
+            durationMs: record.durationMs,
+          });
+        }
+        // The usual results context was used only when the agent didn't adapt the reply.
+        if (assigned && request.personalization && !adapted) {
           await tx.insert(personalizationDecision).values({
             messageId: replyId,
             assignmentId: assigned.id,
@@ -265,5 +297,12 @@ export async function companionTalk(
     sources: turn.sources
       ? turn.sources.cited.map(({ id, title, page, heading, excerpt }) => ({ label: id, title, page, heading, excerpt }))
       : null,
+    agent: turn.adaptation
+      ? { outcome: turn.adaptation.record.outcome, strategy: turn.adaptation.record.strategy, explanation: turn.adaptation.record.explanation }
+      : null,
+    personalized:
+      turn.adaptation?.personality != null
+        ? turn.adaptation.usedPerformance
+        : Boolean(request.personalization && (turn.transcript || image)),
   };
 }

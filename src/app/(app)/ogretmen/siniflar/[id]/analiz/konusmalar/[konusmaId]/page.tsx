@@ -99,6 +99,12 @@ async function Transcript({ params }: Pick<Params, "params">) {
                 <pre className="mt-1 whitespace-pre-wrap rounded-md bg-muted p-2 font-sans">{m.personalization}</pre>
               </details>
             )}
+            {m.agentExplanation && (
+              <details className="text-xs text-muted-foreground" data-testid="transcript-agent">
+                <summary className="cursor-pointer">Ajan kararı: {m.agentOutcome === "adapted" ? "uyarlandı" : "sabit persona"}</summary>
+                <p className="mt-1">{m.agentExplanation}</p>
+              </details>
+            )}
             {m.sources.length > 0 && (
               <details className="text-xs text-muted-foreground" data-testid="transcript-sources">
                 <summary className="cursor-pointer">

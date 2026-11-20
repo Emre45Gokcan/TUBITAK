@@ -1,4 +1,4 @@
-import { BookOpenIcon, LifeBuoyIcon, ShieldCheckIcon, SparklesIcon } from "lucide-react";
+import { BookOpenIcon, BotIcon, LifeBuoyIcon, ShieldCheckIcon, SparklesIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -123,6 +123,17 @@ async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[
                 sonuçlarının kullanılmasına izin verdi. Robota adın ve puanların gönderilmez; yalnızca konu, tarih ve sonuç
                 aralığı (ör. %60-79) gider. Bu bir not ya da değerlendirme değildir. Sonuçlarını Verilerim sayfasında
                 görebilirsin.
+              </AlertDescription>
+            </Alert>
+          )}
+          {a.agentActive && (
+            <Alert data-testid="agent-notice">
+              <BotIcon />
+              <AlertDescription>
+                Öğretmenin bu ödevde robotun yardımını uyarlamasına izin verdi: robot, öğretmeninin seçtiği araçlarla (ör. ders
+                kaynakları{" "}
+                ya da bu konudaki sonuç özetin) nasıl yardım edeceğine karar verebilir. Notlarını değiştiremez, ödev ya da
+                değerlendirme yayımlayamaz, senin yerine değerlendirme gönderemez. Öğretmenin bu kararların özetini görebilir.
               </AlertDescription>
             </Alert>
           )}

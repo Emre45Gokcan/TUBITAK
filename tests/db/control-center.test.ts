@@ -326,7 +326,7 @@ describe("control center view", () => {
     expect(view.usage.today.student.estimatedCost).toBeGreaterThan(0);
     expect(view.usage.students.find((x) => x.id === s.a.id)).toMatchObject({ messages: 2, voice: 1 });
     expect(view.limits.effective.studentMessagesPerDay).toBe(50);
-    expect(view.gates).toEqual({ webRobot: true, images: true, assessments: true, personalization: true, transcripts: true, resources: true, miniAssessments: true, quizAi: true });
+    expect(view.gates).toEqual({ webRobot: true, images: true, assessments: true, personalization: true, transcripts: true, resources: true, miniAssessments: true, quizAi: true, agent: false });
     expect(view.resources).toEqual({ active: 0, archived: 0, chunks: 0, citedLast30Days: 0 });
     expect(view.history.map((h) => h.action)).toContain("classroom.usage_limits_changed");
     expect(JSON.stringify(await db.select().from(auditEvent))).not.toMatch(/Gizli öğrenci sorusu|Sentetik student/);

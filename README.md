@@ -478,11 +478,57 @@ Teachers build short formative checks for their own classes (*Mini değerlendirm
 - **Deletion requests:** a completed request deletes the student's submissions in its scope (counted in `deletion_request.deleted_quiz_attempts`). Official records go only when requested and admin-approved, as before.
 - **Audit:** events hold ids and counts only: no answers, names, scores or feedback.
 
+## Teacher-supervised agentic assistance (Phase 8A: foundation)
+
+An agent that decides **how** to help in an assignment chat, under the teacher's control. It doesn't write the reply: the fixed persona does, with the agent's decision added to its instructions. The fixed persona stays the baseline and the fallback. The full adaptive tutoring experience is not built yet.
+
+### Switches (all off by default)
+
+1. **Platform:** an admin switch at `/admin/ajan` (`platform_setting` key `agentic`), with daily run budgets per user and per class. On Vercel it also needs `AGENTIC_ENABLED=1`.
+2. **Class:** the teacher's switch in the control center (`classroom.agent_enabled`).
+3. **Assignment:** the teacher's explicit configuration on the assignment page (`assignment.agent_config`: allowed tools, allowed strategies, 1–4 steps) plus its switch (`assignment.agent_enabled`). Without a saved configuration it can't run.
+
+Switching off any level (or *Ajanı hemen kapat*) applies to the next message, and to the next step of a decision already running.
+
+### What it can do
+
+- **Read-only tools** (`src/server/agent/tools.ts`):
+  - `resources_search`: teacher resources linked to the assignment (needs the assignment's source setting);
+  - `performance_summary`: this student's results in the assignment's subject and topic, as ranges. It needs the platform, class and assignment personalization switches, and only results the student can see themselves count;
+  - `quizzes_available`: published mini assessments with the student's remaining attempts;
+  - `strategy_select`: a rule-based recommendation among the teacher's strategies.
+- **Strategies:** guiding questions, scaffolded hints, a similar worked example (never when the answer policy is "hints only"), prerequisite review, source-guided explanation, and suggesting a self-check quiz.
+- **It can never:** change grades, publish, change quizzes, submit assessments, assign scores or change profiles. No tool writes anything.
+
+### How it is kept in bounds
+
+- **Identity bound by the server:** tools take no student, class or assignment parameter. The scope comes from the session and the resolved assignment. Tool inputs are strict schemas with fixed reason codes, so an extra `studentId` makes the call invalid.
+- **Permissions checked at every step:** each tool call is authorized again from the database (switches, configuration, enrollment, publication, chat switch, teacher ownership for previews, tool prerequisites), and each data method checks again on its own (`src/server/agent/data-source.ts`).
+- **Hard limits:** an allowlist of usable tools, at most 4 tool calls, a 4 s tool timeout and a 12 s deadline, at most 2 denied or invalid calls, and daily run budgets (`usage_event.purpose = 'agent'`, reserved under a class row lock).
+- **Valid decisions only:** the final strategy must be one the teacher allowed and the answer policy permits.
+- **Fallback:** any failure (switched off, budget, timeout, step limit, tool errors, invalid decision, model error) means the fixed persona answers exactly as it would without the agent.
+- **Untrusted input:** the student's message is untrusted data in the planner prompt. The adaptation block sits below the platform rules and states that the help policy still applies.
+- **Planner:** mock locally (`src/server/agent/planner-mock.ts`). With real AI, Claude tool use (`planner-claude.ts`): one tool per step, only allowlisted tools plus `submit_decision`, strict schemas, no retries.
+
+### Records and explanations
+
+- **What is stored:** for every stored student reply where the agent ran, an `agent_decision` record: outcome, fallback reason, strategy, rationale codes, the steps (tool, reason code, status, server-written summary), planner, model and duration. There is no student text and no model free text.
+- **What teachers see:** on the assignment page (recent decisions of current students) and in the gated transcript view, a teacher-readable explanation built from codes only (`explainDecision`).
+- **Retention:** decisions are deleted with the conversation (retention, deletion requests) and never copied to the audit log.
+- **Audit:** the audit log only records settings changes, with enums and ids.
+- **Previews:** previews show the explanation to the teacher and store nothing.
+- **Students:** they are told when the agent may adapt help, and never see the decision (it can mention result ranges).
+
+### Research preparation
+
+`npm run research:agent` compares fixed-persona support with teacher-controlled adaptive agent support on synthetic scenarios (`src/server/agent/research/`). It uses mock AI, an in-memory data source with the same scope rules and a deterministic clock, and writes [Docs/research/agent-comparison-synthetic.md](Docs/research/agent-comparison-synthetic.md) byte-for-byte reproducibly. **It shows technical behaviour, not learning effectiveness**; the report includes a protocol outline for an approved study.
+
 ## Privacy notes (read before using real student data)
 
 - **Shared memory on the physical robot.** The robot doesn't know who is speaking. With *Konuşma geçmişini sakla* on (the default for new robots), every person who talks to one robot ends up in the same `robot_message` history, and the last 20 messages are sent to Claude in the next person's conversation. One student's words can therefore reach another student's answers, and admins can read the whole history. **Until per-student isolation exists, turn memory off on any robot used by more than one student, and don't run multi-student sessions on a physical robot.** The dashboard shows this warning next to the setting.
 - **Web robot data.** Stored per student and class: the transcript or typed text of each turn and the reply (`learning_session`, `learning_message`), plus photos sent in assignments that allow them (cleaned JPEG in private storage, facts in `student_image`). Not stored: the student's voice, teacher preview photos, or any photo metadata. A photo can still *show* personal data (a name on the page, a face); students are told not to include it, and the AI is told not to repeat it, but nothing detects it automatically. Spoken replies can be fetched for 10 minutes; expired ones are deleted by the next web robot request. Deleting a user or class deletes their conversations (`on delete cascade`).
 - **Phase 4 added** configurable retention with automatic cleanup, student export and deletion requests, admin-gated and audited transcript access, and student notices about who can read conversations. **Still not done:** consent records (parent/student acknowledgement), account deletion and admin-side export for a whole account, the school's retention period and policy texts, and a KVKK review. Retention defaults are provisional. Use synthetic data only until the school has approved the policy and lawful basis.
+- **Agentic assistance (Phase 8A)** is off at every level by default. With the real planner, the student's message, the assignment topic and tool summaries (resource titles, result ranges, quiz titles) go to the AI provider; keep the platform switch off for real students until the school has approved it.
 - **Mini assessments (Phase 7C)** hold students' written answers and teachers' scores. AI score suggestions send written answers (without names) to the AI provider only when a teacher asks, and only where `MINI_ASSESSMENT_AI_ENABLED` allows it; keep it off for real students until the school's agreement with the provider covers it. The 90-day retention is provisional.
 - **Teacher resources (Phase 7B)** are teacher material, not student data: kept until the teacher deletes them (or the class or account is deleted), not subject to conversation retention. Excerpts shown under replies are stored with the conversation and follow its retention. Teachers are asked not to upload files with student data; nothing scans for it automatically. Retrieved excerpts reach the AI provider like the rest of the prompt.
 - **Assessment results (Phase 6)** are grade data. Teachers import them only for their own class, and only the class's teacher and the student see them. Their retention is separate from conversations; the audit log never holds grades. Personalization sends the AI only topic, date and result range of the student's own matching results, and only where the platform gate, the class and the assignment all allow it. **Keep `PERSONALIZATION_ENABLED` off for real students** until consent records, school authorization and a lawful basis exist. Even then, a result range is still personal data that reaches the AI provider; the school's agreement with the provider has to cover it.

@@ -47,6 +47,8 @@ export type ChatMessage = {
   image?: { src: string } | null;
   /** Teacher sources a reply cited (title, page or section, excerpt; validated by the server). */
   sources?: CitedSource[] | null;
+  /** Teacher previews only: the agent's decision explanation for this reply. */
+  agent?: { outcome: string; explanation: string } | null;
 };
 
 type TalkResponse =
@@ -60,6 +62,7 @@ type TalkResponse =
       audioUrl: string | null;
       imageUrl?: string | null;
       sources?: CitedSource[] | null;
+      agent?: { outcome: string; explanation: string } | null;
     }
   | { success: false; error: { code: string; message: string } };
 
@@ -226,7 +229,7 @@ export function CompanionChat({
     }
 
     const emotion = normalizeEmotion(body.emotion);
-    const reply: ChatMessage = { id: localId(), role: "assistant", content: body.text, emotion, sources: body.sources ?? null };
+    const reply: ChatMessage = { id: localId(), role: "assistant", content: body.text, emotion, sources: body.sources ?? null, agent: body.agent ?? null };
     const said: ChatMessage[] =
       body.transcript || image
         ? [{ id: localId(), role: "user", content: body.transcript, inputMode: input.kind, image: image ? { src: image.url } : null }]
@@ -529,6 +532,11 @@ export function CompanionChat({
               )}
               {m.content && <span className="whitespace-pre-line break-words">{m.content}</span>}
               {m.role === "assistant" && m.sources && <SourceList sources={m.sources} />}
+              {m.role === "assistant" && m.agent && (
+                <p className="border-t pt-1.5 text-xs text-muted-foreground" data-testid="preview-agent-decision">
+                  Ajan kararı ({m.agent.outcome === "adapted" ? "uyarlandı" : "sabit persona"}): {m.agent.explanation}
+                </p>
+              )}
               {m.audio && (
                 <Button
                   type="button"

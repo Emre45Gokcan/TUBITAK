@@ -10,6 +10,7 @@ import { processImageUpload } from "@/server/images/process";
 import { withPersonalization } from "@/server/personalization/context";
 import { resolvePersonalization } from "@/server/personalization/resolve";
 import { resolvePreviewPersona } from "@/server/personas/resolve";
+import { prepareAgentTurn } from "@/server/agent/run";
 import { resourcesEnabled } from "@/server/resources/storage";
 import { withSourcesMode } from "@/server/robot/sources";
 import { scheduleRetentionCleanup } from "@/server/privacy/retention";
@@ -129,6 +130,10 @@ export async function POST(request: Request) {
         : assignmentConfig
       : (chosen?.turnConfig ?? WEB_ROBOT_CONFIG);
 
+    // Teacher-supervised agent (Phase 8A): only when the platform, class and assignment switches are
+    // on and the teacher configured it; otherwise null and the turn is the usual fixed-persona one.
+    const agent = assigned ? await prepareAgentTurn(access, assigned) : null;
+
     // Recorded before the AI is called; a student turn over the class's daily budget stops here.
     const usageId = await reserveUsage(access, {
       assignmentId: assigned?.id ?? null,
@@ -151,6 +156,7 @@ export async function POST(request: Request) {
           image,
           personalization,
           sources: assigned && sourcesMode ? { assignmentId: assigned.id, classroomId: assigned.classroomId } : null,
+          agent,
         },
         config,
       );
@@ -172,11 +178,14 @@ export async function POST(request: Request) {
       audioUrl: result.audio ? `/api/companion/audio/${result.audio.id}` : null,
       audioExpiresAt: result.audio?.expiresAt.toISOString() ?? null,
       imageUrl: result.imageId ? `/api/companion/images/${result.imageId}` : null,
-      // True only when a reply was generated with the context (not for an unheard recording).
-      personalized: Boolean(personalization && (result.transcript || image)),
+      // True only when a reply was shaped by results (the usual context or the agent's summary).
+      personalized: result.personalized,
       // Cited sources (title, page or section, short excerpt), validated against what the server
       // retrieved for this turn; null when the chat doesn't use sources. Never a file or URL.
       sources: result.sources,
+      // The agent's decision and its teacher-readable explanation: previews only (it can mention
+      // result ranges, which students are never shown).
+      agent: access.purpose === "preview" ? result.agent : null,
     });
   } catch (error) {
     return robotErrorResponse(error);

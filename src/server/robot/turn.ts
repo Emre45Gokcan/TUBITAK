@@ -3,6 +3,7 @@
 // runs STT → Claude → TTS. Providers are injected so tests never reach a paid API.
 import { type RobotEmotion, normalizeEmotion } from "@/lib/robot-config";
 import { parseWav } from "@/lib/wav";
+import type { AgentRecord } from "@/lib/agent";
 import { RobotApiError } from "./errors";
 import type { HistoryMessage, Reply, ReplyChannel, ReplyImage, ReplyInput, TokenUsage } from "./reply-format";
 import { type SourceChunk, stripSourceMarkers, validateCitations } from "./sources";
@@ -34,6 +35,13 @@ export type TurnConfig = {
   language?: SpeechLanguage;
 };
 
+/**
+ * What the teacher-supervised agent decided for one message (Phase 8A): a persona block and
+ * sources to answer with, or a fallback (personality null: the fixed persona answers exactly as it
+ * would without the agent, with its usual sources and personalization).
+ */
+export type TurnAdaptation = { personality: string | null; sources: SourceChunk[] | null; record: AgentRecord; usedPerformance: boolean };
+
 export type TurnResult = {
   /** What the user said (voice) or typed (text). Empty when a recording had no speech. */
   transcript: string;
@@ -45,6 +53,8 @@ export type TurnResult = {
    * (validated against what was retrieved; `dropped` counts ids that were not).
    */
   sources: { retrieved: SourceChunk[]; cited: SourceChunk[]; dropped: number } | null;
+  /** Null unless the agent ran for this turn (adapted or fell back). */
+  adaptation: TurnAdaptation | null;
   /** What the turn used, for usage metering (no content). */
   metering: {
     /** Null when Claude wasn't called (e.g. a silent recording). */
@@ -87,6 +97,8 @@ export async function runTurn(
      * speech-to-text, with the history for follow-up questions). Never set for the physical robot.
      */
     retrieve?: (text: string, history: HistoryMessage[]) => Promise<SourceChunk[]>;
+    /** Assignment chat with the agent on: decides how to help (after speech-to-text). Never set for the physical robot. */
+    adapt?: (text: string, history: HistoryMessage[]) => Promise<TurnAdaptation>;
   },
   providers: TurnProviders,
 ): Promise<TurnResult> {
@@ -107,13 +119,17 @@ export async function runTurn(
   const image = options.image ?? null;
   let reply = DIDNT_HEAR;
   let sources: TurnResult["sources"] = null;
+  let adaptation: TurnAdaptation | null = null;
   if (transcript || image) {
     const history = await options.loadHistory();
-    const retrieved = options.retrieve ? await options.retrieve(transcript, history) : null;
+    adaptation = options.adapt ? await options.adapt(transcript, history) : null;
+    const adapted = adaptation?.personality != null;
+    // Adapted: sources only if the agent searched them; fallback: the usual retrieval, if any.
+    const retrieved = adapted ? (adaptation!.sources ?? null) : options.retrieve ? await options.retrieve(transcript, history) : null;
     reply = await providers.generateReply({
       channel: config.channel,
       model: config.model,
-      personality: config.personality,
+      personality: adapted ? adaptation!.personality! : config.personality,
       enabledEmotions: config.enabledEmotions,
       history,
       userText: transcript,
@@ -138,6 +154,7 @@ export async function runTurn(
     reply: { text: reply.text, emotion },
     speech,
     sources,
+    adaptation,
     metering: { tokens: reply.usage ?? null, recordingSeconds, spokenChars: speech ? reply.text.length : null },
   };
 }

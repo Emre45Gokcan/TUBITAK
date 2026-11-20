@@ -23,9 +23,10 @@ import { classroom } from "./classes";
 /**
  * student: a student's robot turn (counts toward class budgets); preview: a teacher's preview;
  * assessment: AI help a teacher asked for in mini assessments (drafting questions, suggesting
- * scores; Phase 7C), never counted toward students' budgets.
+ * scores; Phase 7C), never counted toward students' budgets; agent: one decision phase of the
+ * teacher-supervised agent (Phase 8A), counted against the agent's own daily budgets.
  */
-export const usagePurpose = pgEnum("usage_purpose", ["student", "preview", "assessment"]);
+export const usagePurpose = pgEnum("usage_purpose", ["student", "preview", "assessment", "agent"]);
 export const usageStatus = pgEnum("usage_status", ["started", "completed", "failed"]);
 
 /**

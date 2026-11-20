@@ -22,6 +22,7 @@ import { personalizationAllowed } from "@/server/assessments/config";
 import { webRobotEnabled } from "@/server/companion/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { resourcesEnabled } from "@/server/resources/storage";
+import { agentActiveFor } from "@/server/queries/agent";
 import { transcriptAccessAllowed } from "@/server/privacy/config";
 import { manageableBy } from "@/server/queries/classrooms";
 import { requireRole } from "@/server/session";
@@ -235,6 +236,8 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
       available && personalizationAllowed() && row.classroom.personalizationEnabled && row.personalization === "topic",
     // Students are told whenever the robot may use their teacher's materials here.
     sourcesActive: available && resourcesEnabled() && row.sourcesMode !== "off",
+    // …and whenever the teacher-supervised agent may adapt the help (no details: no strategies, no ranges).
+    agentActive: available && (await agentActiveFor(row.classroom.id, row.id)),
   };
   if (!available) return { ...base, session: null };
 

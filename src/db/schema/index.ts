@@ -1,3 +1,4 @@
+export * from "./agent";
 export * from "./assessments";
 export * from "./assignments";
 export * from "./audit";

@@ -1,4 +1,4 @@
-import { BookOpenIcon, PencilIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
+import { BookOpenIcon, BotIcon, PencilIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -7,9 +7,11 @@ import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { AssignmentStatusBadge } from "@/components/assignment-status";
 import { NativeSelect } from "@/components/forms/native-select";
+import { AssignmentAgentForm } from "@/components/agent/forms";
 import { AssignmentSourcesForm } from "@/components/resources/forms";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ASSIGNMENT_FIELD_LABELS, helpSummary } from "@/lib/assignment";
@@ -17,11 +19,13 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { QUIZ_STATUS_LABELS } from "@/lib/quiz";
 import { RETRIEVAL_RULE, SOURCES_MODE_LABELS, sourceLocation } from "@/lib/resources";
 import { ANSWER_POLICY_LABELS, RESPONSE_LENGTH_LABELS, SUBJECT_LABELS, type Subject } from "@/lib/persona";
+import { disableAssignmentAgentAction } from "@/server/actions/agent";
 import { publishAssignmentAction, setAssignmentArchivedAction } from "@/server/actions/assignments";
 import { assessmentsEnabled } from "@/server/assessments/config";
 import { studentImagesEnabled } from "@/server/images/config";
 import { getPersonalizationPreview } from "@/server/queries/assessments";
 import { getTeacherAssignment } from "@/server/queries/assignments";
+import { getAssignmentAgent } from "@/server/queries/agent";
 import { listAssignmentQuizzes } from "@/server/queries/quizzes";
 import { getAssignmentSources } from "@/server/queries/resources";
 
@@ -31,6 +35,8 @@ const HISTORY_LABELS: Record<string, string> = {
   ...ASSIGNMENT_FIELD_LABELS,
   sourcesMode: "Kaynak kullanımı",
   resources: "Seçili kaynaklar",
+  agentConfig: "Ajan ayarları",
+  agentEnabled: "Ajan açık/kapalı",
 };
 
 function describeEvent(action: string, details: Record<string, unknown>): string {
@@ -46,6 +52,8 @@ function describeEvent(action: string, details: Record<string, unknown>): string
       return "Yayımlandı";
     case "assignment.archive":
       return "Arşivlendi";
+    case "assignment.agent_disabled":
+      return "Ajan hemen kapatıldı";
     case "assignment.restore":
       return "Arşivden çıkarıldı";
     default:
@@ -67,6 +75,7 @@ async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/s
   const data = await getTeacherAssignment(id, odevId);
   const sources = await getAssignmentSources(id, odevId, typeof kaynakAra === "string" ? kaynakAra : undefined);
   const quizzes = await listAssignmentQuizzes(odevId, "teacher");
+  const agent = await getAssignmentAgent(id, odevId);
   const { assignment: a, classroom, status, effective } = data;
   const base = `/ogretmen/siniflar/${classroom.id}/odevler/${a.id}`;
   const fields = { assignmentId: a.id };
@@ -307,6 +316,77 @@ async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/s
             <Link href={`/ogretmen/siniflar/${classroom.id}/degerlendirmeler`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               Mini değerlendirme oluştur
             </Link>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card id="ajan" data-testid="assignment-agent">
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            <BotIcon className="size-4" aria-hidden />
+            Öğretmen denetimli ajan
+            <Badge variant={agent.active ? "outline" : "secondary"} data-testid="agent-status">
+              {agent.active ? "Açık" : "Kapalı"}
+            </Badge>
+          </CardTitle>
+          <CardDescription>
+            Ajan her mesajda, izin verdiğiniz salt okunur araçlarla nasıl yardım edileceğine karar verir ve bir öğretim
+            stratejisi seçer; yanıtı yine bu ödevin personası, yardım kuralları ve platform kurallarıyla yazılır. Not
+            değiştiremez, ödev ya da değerlendirme yayımlayamaz, değerlendirme gönderemez, öğrenci profilini değiştiremez.
+            Sınırlar: mesaj başına en fazla 4 araç adımı, 12 saniye, günlük bütçe. Bir sorun olursa sabit persona yanıt verir.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 text-sm">
+          <ul className="grid gap-1" data-testid="agent-switches">
+            <li>Platform: {agent.platform.enabled ? "açık" : "kapalı (yönetici)"}</li>
+            <li>Sınıf: {agent.classroomEnabled ? "açık" : "kapalı (kontrol merkezinden açabilirsiniz)"}</li>
+            <li>Bu ödev: {agent.assignment.config === null ? "henüz yapılandırılmadı" : agent.assignment.enabled ? "açık" : "kapalı"}</li>
+          </ul>
+          {agent.assignment.enabled && (
+            <div>
+              <ActionButton
+                action={disableAssignmentAgentAction}
+                fields={{ assignmentId: a.id }}
+                variant="destructive"
+                confirm={{ title: "Ajan hemen kapatılsın mı?", description: "Bu ödevdeki sonraki mesajlar sabit personayla yanıtlanır. Ayarlarınız saklanır.", confirmLabel: "Ajanı kapat" }}
+              >
+                Ajanı hemen kapat
+              </ActionButton>
+            </div>
+          )}
+          {!agent.assignment.archived && (
+            <AssignmentAgentForm
+              key={`${agent.assignment.revision}-${String(agent.assignment.enabled)}`}
+              assignmentId={a.id}
+              revision={agent.assignment.revision}
+              enabled={agent.assignment.enabled}
+              config={agent.assignment.config}
+              toolOptions={agent.toolOptions}
+              strategyOptions={agent.strategyOptions}
+            />
+          )}
+          <div className="grid gap-2">
+            <h3 className="font-medium">
+              Son kararlar (son 30 günde {agent.totals.adapted} uyarlama, {agent.totals.fallback} sabit personaya dönüş)
+            </h3>
+            {agent.decisions.length === 0 ? (
+              <p className="text-muted-foreground">Henüz karar yok.</p>
+            ) : (
+              <ol className="grid gap-2" data-testid="agent-decisions">
+                {agent.decisions.map((d) => (
+                  <li key={d.id} className="grid gap-0.5 rounded-lg border p-2">
+                    <span className="text-xs text-muted-foreground">
+                      {formatDateTime(d.createdAt)} · {d.studentName} · {d.outcome === "adapted" ? "uyarlandı" : "sabit persona"}
+                    </span>
+                    <span>{d.explanation}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Kararlar yalnızca kodlar, sayılar ve sunucu özetlerinden oluşur (öğrencinin mesajı yazılmaz); konuşmayla birlikte
+              saklama süresi dolunca ya da silme talebiyle silinir.
+            </p>
           </div>
         </CardContent>
       </Card>

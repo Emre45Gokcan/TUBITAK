@@ -54,6 +54,11 @@ export const classroom = pgTable(
     usageLimits: jsonb("usage_limits").$type<UsageLimitOverrides>().default({}).notNull(),
     /** The class's tuning of the support-suggestion rule (within SUPPORT_RULE_BOUNDS). */
     supportRules: jsonb("support_rules").$type<Partial<SupportRules>>().default({}).notNull(),
+    /**
+     * Teacher-supervised agentic assistance in this class (Phase 8A). Off by default; also needs the
+     * platform switch and an explicitly configured assignment. Switching it off applies at once.
+     */
+    agentEnabled: boolean("agent_enabled").default(false).notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })

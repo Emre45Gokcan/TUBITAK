@@ -43,6 +43,7 @@ describe("runTurn", () => {
       // The fake provider reports no tokens; 1.5 s were transcribed; the reply was spoken.
       metering: { tokens: null, recordingSeconds: 1.5, spokenChars: "Harika bir soru!".length },
       sources: null,
+      adaptation: null,
     });
     expect(providers.generateReply).toHaveBeenCalledWith(
       expect.objectContaining({ channel: "web", history, userText: "Türev nedir?" }),
@@ -89,6 +90,7 @@ describe("runTurn", () => {
       speech: null,
       metering: { tokens: null, recordingSeconds: null, spokenChars: null },
       sources: null,
+      adaptation: null,
     });
     expect(providers.transcribe).not.toHaveBeenCalled();
     expect(providers.generateReply).not.toHaveBeenCalled();
@@ -193,6 +195,47 @@ describe("runTurn", () => {
       const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
       expect(request).not.toHaveProperty("sources");
       expect(result.sources).toBeNull();
+    });
+  });
+
+  describe("with the teacher-supervised agent (Phase 8A)", () => {
+    const record = {
+      outcome: "adapted" as const,
+      fallbackReason: null,
+      strategy: "socratic" as const,
+      rationale: ["persona_method" as const],
+      steps: [],
+      planner: "mock" as const,
+      model: null,
+      durationMs: 1,
+      explanation: "Seçilen strateji: Sorularla yönlendirme.",
+    };
+
+    it("an adapted turn answers with the agent's persona block and its sources, not the usual retrieval", async () => {
+      const providers = fakeProviders();
+      const retrieve = vi.fn(async () => []);
+      const adapt = vi.fn(async () => ({ personality: "PERSONA + UYARLAMA", sources: null, record, usedPerformance: false }));
+      const result = await runTurn({ ...base, input: { kind: "text", text: "Kırılma nedir?" }, retrieve, adapt }, providers);
+      const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
+      expect(request.personality).toBe("PERSONA + UYARLAMA");
+      expect(request).not.toHaveProperty("sources");
+      expect(retrieve).not.toHaveBeenCalled();
+      expect(result.adaptation?.record.strategy).toBe("socratic");
+    });
+
+    it("a fallback answers exactly as the fixed persona would (its own personality and retrieval)", async () => {
+      const providers = fakeProviders();
+      const retrieve = vi.fn(async () => []);
+      const fallback = { ...record, outcome: "fallback" as const, fallbackReason: "budget" as const, strategy: null };
+      const adapt = vi.fn(async () => ({ personality: null, sources: null, record: fallback, usedPerformance: false }));
+      const result = await runTurn({ ...base, input: { kind: "text", text: "Kırılma nedir?" }, retrieve, adapt }, providers);
+      const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
+      expect(request.personality).toBe(config.personality);
+      expect(retrieve).toHaveBeenCalled();
+      expect(result.adaptation?.record.fallbackReason).toBe("budget");
+      // The physical robot never adapts.
+      const robot = await runTurn({ ...base, input: { kind: "text", text: "Merhaba" } }, fakeProviders());
+      expect(robot.adaptation).toBeNull();
     });
   });
 

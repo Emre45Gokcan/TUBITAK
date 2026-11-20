@@ -80,6 +80,11 @@ async function MyData() {
             <DownloadIcon aria-hidden />
             Konuşmalarımı indir (JSON)
           </a>
+          <p className="mt-2 text-xs text-muted-foreground" data-testid="authorized-access-note">
+            İndirme; konuşmalarını, ölçme sonuçlarını ve mini değerlendirme yanıtlarını (puan ve geri bildirim öğretmenin
+            paylaştıktan sonra) içerir. Öğretmenin henüz paylaşmadığı değerlendirmeler ve öğretmenine sunulan yapay zekâ puan
+            önerileri burada yer almaz; bunlar dahil tüm kayıtlarını görmek istersen okul yönetimine yazılı başvurabilirsin.
+          </p>
         </CardContent>
       </Card>
 

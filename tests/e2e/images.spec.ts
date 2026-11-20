@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import sharp from "sharp";
 import { EXIF_MARKER, syntheticImage } from "../../src/server/images/test-images";
+import { TEST_TONE, lastUploadedRecording, useSyntheticMicrophone } from "./microphone";
 import { countRows, fixture, insertAssignment, storageState } from "./support";
 
 // The teacher allows photos, then students use them; these tests run in order.
@@ -75,6 +76,7 @@ test.describe("öğrenci A", () => {
   test.use({ storageState: storageState("studentA") });
 
   test("fotoğrafı önizler, kaldırır; yazarak ve sesle sorar; fotoğraflar konuşmada kalır", async ({ page }) => {
+    await useSyntheticMicrophone(page);
     await page.goto(`/ogrenci/siniflar/${fixture().classrooms.math}/odevler/${assignmentId}`);
 
     // An unsupported type is refused in the browser, before any upload.
@@ -101,13 +103,18 @@ test.describe("öğrenci A", () => {
     expect(stored.headers()["content-type"]).toBe("image/jpeg");
     expect((await stored.body()).includes(Buffer.from(EXIF_MARKER))).toBe(false);
 
-    // A photo with a spoken question (Chromium's fake microphone plays a tone).
+    // A photo with a spoken question (a known tone through the real capture; see microphone.ts).
     await attachReady(page, { name: "ikinci.jpg", mimeType: "image/jpeg", buffer: await syntheticImage("jpeg") });
     await page.getByRole("button", { name: "Mikrofonla konuş" }).click();
     await page.waitForTimeout(2_000);
     const voice = talkResponse(page);
     await page.getByRole("button", { name: "Bitir ve gönder" }).click();
     const voiceBody = await (await voice).json();
+    // One upload carried both: the recorded tone and the photo.
+    const wav = await lastUploadedRecording(page);
+    expect(wav).toMatchObject({ sampleRate: 16000, channels: 1, hasImage: true });
+    expect(wav.rms).toBeGreaterThan(TEST_TONE.amplitude / Math.SQRT2 / 2);
+    expect(Math.abs(wav.frequency - TEST_TONE.frequency)).toBeLessThan(25);
     expect(voiceBody.transcript).toMatch(/saniyelik kayıt/);
     expect(voiceBody.imageUrl).toMatch(/^\/api\/companion\/images\//);
     await expect(log(page).getByRole("img", { name: "Gönderilen fotoğraf" })).toHaveCount(2);

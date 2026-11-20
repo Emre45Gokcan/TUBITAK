@@ -287,7 +287,8 @@ async function Quiz({ params }: Pick<Params, "params">) {
           <CardTitle>Gönderimler ({data.attempts.length})</CardTitle>
           <CardDescription>
             Çoktan seçmeli puanlar ölçülür (otomatik). Yazılı yanıtlar sizin onayınızı bekler; yapay zekâ önerileri yalnızca
-            inceleme sayfasında, öneri olarak görünür.
+            inceleme sayfasında, öneri olarak görünür. Yalnızca sınıfa şu an kayıtlı öğrencilerin gönderimleri gösterilir;
+            ayrılan öğrencilerin kayıtları saklama süresi ve silme talepleri kapsamında kalır.
           </CardDescription>
         </CardHeader>
         <CardContent>

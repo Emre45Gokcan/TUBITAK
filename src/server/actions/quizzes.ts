@@ -477,13 +477,17 @@ export async function submitQuizAction(quizId: string, _prev: ActionState, formD
   redirect(`/ogrenci/siniflar/${result.classroomId}/degerlendirmeler/${quizId}?gonderildi=1`);
 }
 
-/** The teacher's own attempt (by class ownership) with its version content. */
+/**
+ * The teacher's own attempt (by class ownership) with its version content, only while the student
+ * is still enrolled: a former student's submission can't be reviewed or sent to the AI.
+ */
 async function ownAttempt(tx: Executor, teacherId: string, attemptId: string) {
   const [row] = await tx
     .select({ attempt: quizAttempt, content: quizVersion.content })
     .from(quizAttempt)
     .innerJoin(classroom, eq(classroom.id, quizAttempt.classroomId))
     .innerJoin(quizVersion, eq(quizVersion.id, quizAttempt.versionId))
+    .innerJoin(enrollment, and(eq(enrollment.classroomId, quizAttempt.classroomId), eq(enrollment.studentId, quizAttempt.studentId)))
     .where(and(eq(quizAttempt.id, attemptId), eq(classroom.teacherId, teacherId)));
   return row ?? null;
 }

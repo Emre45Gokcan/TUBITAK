@@ -205,6 +205,8 @@ export async function GET(request: Request) {
         date: a.date,
       })),
       miniAssessments,
+      miniAssessmentsNote:
+        "Mini değerlendirmelerde yanıtların her zaman yer alır; puan ve öğretmen geri bildirimi öğretmenin paylaştıktan sonra eklenir. Öğretmenine sunulan yapay zekâ puan önerileri ve henüz paylaşılmamış değerlendirmeler bu dosyada yoktur; onlar için okul yönetimine yazılı başvurabilirsin.",
       student: { name: student.name, email: student.email },
       note:
         "Web robotu konuşmaların. Ses kayıtları saklanmadığı için yer almaz. Gönderdiğin fotoğraflar mesajlarının yanında listelenir; her birini 'indir' bağlantısıyla (oturumun açıkken) indirebilirsin. Fotoğraflar, kaydedilirken konum ve kamera bilgilerinden arındırılmış hâlleridir.",

@@ -16,6 +16,13 @@ import { uuidSchema } from "@/lib/validation";
 import { miniAssessmentsEnabled, quizAiEnabled, quizRetentionDays } from "@/server/quizzes/config";
 import { requireRole } from "@/server/session";
 
+/**
+ * Teachers see submissions only of students currently enrolled in the class. A student who left
+ * keeps their records (retention and deletion apply as usual, and they stay in the student's own
+ * export), but the class pages no longer show them; if the student rejoins, they show again.
+ */
+const ENROLLED = sql`join enrollment e on e.classroom_id = a.classroom_id and e.student_id = a.student_id`;
+
 type QuizStatus = "draft" | "published" | "archived";
 const statusOf = (q: { archivedAt: Date | null; currentVersionId: string | null }): QuizStatus =>
   q.archivedAt ? "archived" : q.currentVersionId ? "published" : "draft";
@@ -61,8 +68,9 @@ export async function listTeacherQuizzes(classroomId: string) {
         createdAt: quiz.createdAt,
         version: quizVersion.version,
         assignmentTitle: assignment.title,
-        attempts: sql<number>`(select count(*)::int from quiz_attempt a where a.quiz_id = ${quiz.id})`,
-        awaitingReview: sql<number>`(select count(*)::int from quiz_attempt a where a.quiz_id = ${quiz.id} and a.status = 'awaiting_review')`,
+        // Current students only: a student who left the class takes their submissions out of view.
+        attempts: sql<number>`(select count(*)::int from quiz_attempt a ${ENROLLED} where a.quiz_id = ${quiz.id})`,
+        awaitingReview: sql<number>`(select count(*)::int from quiz_attempt a ${ENROLLED} where a.quiz_id = ${quiz.id} and a.status = 'awaiting_review')`,
       })
       .from(quiz)
       .leftJoin(quizVersion, eq(quizVersion.id, quiz.currentVersionId))
@@ -145,6 +153,8 @@ export async function getTeacherQuiz(classroomId: string, quizId: string) {
       })
       .from(quizAttempt)
       .innerJoin(user, eq(user.id, quizAttempt.studentId))
+      // Current students only (see ENROLLED).
+      .innerJoin(enrollment, and(eq(enrollment.classroomId, quizAttempt.classroomId), eq(enrollment.studentId, quizAttempt.studentId)))
       .where(eq(quizAttempt.quizId, q.id))
       .orderBy(desc(quizAttempt.submittedAt)),
     db
@@ -223,6 +233,8 @@ export async function getAttemptForReview(classroomId: string, quizId: string, a
     .from(quizAttempt)
     .innerJoin(user, eq(user.id, quizAttempt.studentId))
     .innerJoin(quizVersion, eq(quizVersion.id, quizAttempt.versionId))
+    // A former student's submission is not reachable from the class pages (see ENROLLED).
+    .innerJoin(enrollment, and(eq(enrollment.classroomId, quizAttempt.classroomId), eq(enrollment.studentId, quizAttempt.studentId)))
     .where(and(eq(quizAttempt.id, attemptId), eq(quizAttempt.quizId, q.id), eq(quizAttempt.classroomId, room.id)));
   if (!row) notFound();
   const responses = await db.select().from(quizResponse).where(eq(quizResponse.attemptId, row.attempt.id));

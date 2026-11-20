@@ -8,6 +8,7 @@ import {
   assignment,
   auditEvent,
   deletionRequest,
+  enrollment,
   quiz,
   quizAttempt,
   quizResponse,
@@ -490,5 +491,95 @@ describe("privacy", () => {
     expect(await count("quiz")).toBe(1);
     const [audit] = await db.select().from(auditEvent).where(eq(auditEvent.action, "retention.cleanup"));
     expect(audit.details).toMatchObject({ quizAttempts: 1, quizDays: 90 });
+  });
+});
+
+describe("former students", () => {
+  it("leave the teacher's class pages but keep their records for retention, deletion and their own export", async () => {
+    const s = await scenario();
+    const quizId = await publishedQuiz(s.teacher, s.room.id, [MC, SHORT]);
+    await submit(s.a, quizId, { 0: "o1", 1: "Ayrılan öğrencinin sentetik yanıtı." });
+    await submit(s.b, quizId, { 0: "o2", 1: "Kalan öğrencinin sentetik yanıtı." });
+    const left = await attemptOf(s.a, quizId);
+    await db.delete(enrollment).where(and(eq(enrollment.classroomId, s.room.id), eq(enrollment.studentId, s.a.id)));
+
+    // The class pages show only current students.
+    signInAs(s.teacher);
+    const view = await getTeacherQuiz(s.room.id, quizId);
+    expect(view.attempts.map((a) => a.studentId)).toEqual([s.b.id]);
+    expect(JSON.stringify(view)).not.toContain("Ayrılan öğrencinin");
+    const list = await listTeacherQuizzes(s.room.id);
+    expect(list.quizzes[0]).toMatchObject({ attempts: 1, awaitingReview: 1 });
+    await expect(getAttemptForReview(s.room.id, quizId, left.id)).rejects.toThrow();
+    // …and can't review it or send it to the AI.
+    const [written] = await db.select().from(quizResponse).where(and(eq(quizResponse.attemptId, left.id), eq(quizResponse.itemType, "short_answer")));
+    expect((await reviewQuizAttemptAction(left.id, {}, form({ [`score.${written.id}`]: "1" }))).error).toBe("Deneme bulunamadı.");
+    expect((await requestScoreSuggestionsAction({}, form({ attemptId: left.id }))).error).toBe("Deneme bulunamadı.");
+    expect((await db.select().from(quizResponse).where(eq(quizResponse.id, written.id)))[0]).toMatchObject({ aiScore: null, teacherScore: null });
+
+    // The records stay; the student can't open the class page any more but keeps their export.
+    expect(await count("quiz_attempt")).toBe(2);
+    signInAs(s.a);
+    await expect(getStudentQuiz(s.room.id, quizId)).rejects.toThrow();
+    const exported = await (await exportData(getRequest("/api/ogrenci/verilerim"))).json();
+    expect(exported.miniAssessments.map((m: { answers: { answer: string }[] }) => m.answers[1].answer)).toEqual(["Ayrılan öğrencinin sentetik yanıtı."]);
+
+    // A deletion request still covers them (the class is still offered as a scope).
+    expect((await createDeletionRequestAction({}, form({ scope: s.room.id }))).success).toBeTruthy();
+    const [request] = await db.select().from(deletionRequest);
+    signInAs(s.admin);
+    await completeDeletionRequestAction({}, form({ requestId: request.id }));
+    expect((await db.select().from(quizAttempt)).map((a) => a.studentId)).toEqual([s.b.id]);
+
+    // Rejoining makes a student's (remaining) submissions visible again: access follows enrollment.
+    await enroll(s.room.id, s.a);
+    expect((await submit(s.a, quizId, { 0: "o1", 1: "Yeniden katıldıktan sonra." })).error).toBeNull();
+    signInAs(s.teacher);
+    expect((await getTeacherQuiz(s.room.id, quizId)).attempts.map((a) => a.studentId).sort()).toEqual([s.a.id, s.b.id].sort());
+  });
+
+  it("retention deletes a former student's old submissions like anyone else's", async () => {
+    const s = await scenario();
+    const quizId = await publishedQuiz(s.teacher, s.room.id, [MC]);
+    await submit(s.a, quizId, { 0: "o1" });
+    await db.delete(enrollment).where(and(eq(enrollment.classroomId, s.room.id), eq(enrollment.studentId, s.a.id)));
+    await db.execute(sql`alter table quiz_attempt disable trigger quiz_attempt_protected`);
+    await db.update(quizAttempt).set({ submittedAt: daysAgo(91) });
+    await db.execute(sql`alter table quiz_attempt enable trigger quiz_attempt_protected`);
+    expect((await runRetentionCleanup()).quizAttempts).toBe(1);
+    expect(await count("quiz_attempt")).toBe(0);
+  });
+});
+
+describe("withheld from students", () => {
+  it("unreleased teacher scores and AI suggestions never appear in the student's results or export", async () => {
+    const s = await scenario();
+    const quizId = await publishedQuiz(s.teacher, s.room.id, [MC, SHORT], { releaseMode: "manual", reviewPolicy: "answers_and_key" });
+    await submit(s.a, quizId, { 0: "o1", 1: "Sentetik yazılı yanıt." });
+    const attempt = await attemptOf(s.a, quizId);
+    signInAs(s.teacher);
+    await requestScoreSuggestionsAction({}, form({ attemptId: attempt.id }));
+    const [written] = await db.select().from(quizResponse).where(and(eq(quizResponse.attemptId, attempt.id), eq(quizResponse.itemType, "short_answer")));
+    await reviewQuizAttemptAction(attempt.id, {}, form({ [`score.${written.id}`]: "2,5", [`feedback.${written.id}`]: "GIZLI-OGRETMEN-NOTU", feedback: "GIZLI-GENEL-NOT" }));
+    expect(await attemptOf(s.a, quizId)).toMatchObject({ status: "scored", finalScore: 4.5 });
+
+    const hidden = /GIZLI-OGRETMEN-NOTU|GIZLI-GENEL-NOT|Simülasyon önerisi|aiScore|aiFeedback|GIZLI-ACIKLAMA|"finalScore":4\.5|"score":4\.5/;
+    signInAs(s.a);
+    const page = await getStudentQuiz(s.room.id, quizId);
+    expect(page.attempts[0]).toMatchObject({ visible: false, score: null, feedback: null });
+    expect(JSON.stringify(page)).not.toMatch(hidden);
+    const exported = await (await exportData(getRequest("/api/ogrenci/verilerim"))).json();
+    expect(exported.miniAssessments[0]).toMatchObject({ result: "henüz paylaşılmadı", teacherFeedback: null });
+    expect(JSON.stringify(exported.miniAssessments)).not.toMatch(hidden);
+    expect(exported.miniAssessmentsNote).toMatch(/okul yönetimine yazılı başvurabilirsin/);
+
+    // Once released: the teacher's score and feedback appear; the AI suggestion still never does.
+    signInAs(s.teacher);
+    await setQuizResultsReleasedAction({}, form({ quizId, released: "true" }));
+    signInAs(s.a);
+    const released = await (await exportData(getRequest("/api/ogrenci/verilerim"))).json();
+    expect(released.miniAssessments[0]).toMatchObject({ result: { score: 4.5, maxScore: 5 }, teacherFeedback: "GIZLI-GENEL-NOT" });
+    expect(JSON.stringify(released)).not.toMatch(/Simülasyon önerisi|aiScore|aiFeedback/);
+    expect(JSON.stringify(await getStudentQuiz(s.room.id, quizId))).not.toMatch(/Simülasyon önerisi|aiScore|aiFeedback/);
   });
 });

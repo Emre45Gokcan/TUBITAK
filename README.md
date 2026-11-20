@@ -473,7 +473,8 @@ Teachers build short formative checks for their own classes (*Mini değerlendirm
 ### Privacy
 
 - **Retention:** submissions are formative data, kept for `QUIZ_RETENTION_DAYS` (provisional default 90) from submission. This is separate from conversations and from official records, whose own rules are unchanged. Quizzes and versions are teacher content and are kept.
-- **Export:** the student's export includes their submissions. Answers are always included; scores and feedback only once released. AI suggestions, keys and rubrics are never included.
+- **Export:** the student's export includes their submissions. Answers are always included; scores and feedback only once released. AI suggestions, keys and rubrics are never included. Withheld personal data (AI suggestions, unreleased scores, audit entries) is available through the school's authorized data-access request process ([Docs/data-access-requests.md](Docs/data-access-requests.md)), not through self-service.
+- **Former students:** teachers' class pages show only submissions of students currently enrolled. A student who leaves keeps their records (retention and deletion requests apply as usual, and the records stay in their own export); their submissions can't be opened, reviewed or sent to the AI from the class pages unless they rejoin.
 - **Deletion requests:** a completed request deletes the student's submissions in its scope (counted in `deletion_request.deleted_quiz_attempts`). Official records go only when requested and admin-approved, as before.
 - **Audit:** events hold ids and counts only: no answers, names, scores or feedback.
 

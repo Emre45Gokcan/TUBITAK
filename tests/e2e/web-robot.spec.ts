@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { BASE_URL } from "../../playwright.config";
+import { TEST_TONE, lastUploadedRecording, useSyntheticMicrophone } from "./microphone";
 import { countRows, fixture, storageState } from "./support";
 
 const status = (page: Page) => page.getByTestId("companion-status");
@@ -21,6 +22,7 @@ test.describe("öğrenci", () => {
   test.use({ storageState: storageState("studentA") });
 
   test("metinle ve mikrofonla konuşur, sesli yanıtı açar ve tekrar dinler", async ({ page }) => {
+    await useSyntheticMicrophone(page);
     const { math } = fixture().classrooms;
     await page.goto("/ogrenci");
     await page.getByRole("link", { name: "Web robotu" }).click();
@@ -44,7 +46,7 @@ test.describe("öğrenci", () => {
     await expect(face(page)).toHaveAttribute("data-emotion", first.emotion);
     await expect(page.getByRole("button", { name: "Tekrar dinle" })).toHaveCount(0);
 
-    // 2. Microphone (Chromium's fake device plays a test tone).
+    // 2. Microphone: a known tone through the real capture, encoding and upload (see microphone.ts).
     await page.getByRole("button", { name: "Mikrofonla konuş" }).click();
     await expect(status(page)).toContainText("Dinliyorum");
     await expect(page.getByRole("meter", { name: "Mikrofon seviyesi" })).toBeVisible();
@@ -52,7 +54,16 @@ test.describe("öğrenci", () => {
     const voice = talkResponse(page);
     await page.getByRole("button", { name: "Bitir ve gönder" }).click();
     const voiceBody = await (await voice).json();
-    expect(voiceBody.transcript).toMatch(/saniyelik kayıt/);
+    // The browser recorded and encoded the tone: 16 kHz mono 16-bit, about 2 s, loud enough, at 440 Hz.
+    const wav = await lastUploadedRecording(page);
+    expect(wav).toMatchObject({ sampleRate: 16000, channels: 1, bitsPerSample: 16 });
+    expect(wav.seconds).toBeGreaterThan(1.2);
+    expect(wav.seconds).toBeLessThan(4);
+    expect(wav.rms).toBeGreaterThan(TEST_TONE.amplitude / Math.SQRT2 / 2);
+    expect(Math.abs(wav.frequency - TEST_TONE.frequency)).toBeLessThan(25);
+    // The server parsed the same recording (its length reaches speech-to-text).
+    const heard = Number(/([\d.]+) saniyelik kayıt/.exec(voiceBody.transcript)?.[1]);
+    expect(Math.abs(heard - wav.seconds)).toBeLessThan(0.15);
     await expect(log(page)).toContainText("Sen (sesli)");
     await expect(log(page)).toContainText(voiceBody.text);
     await expect(status(page)).toHaveText("Hazır");
@@ -72,6 +83,23 @@ test.describe("öğrenci", () => {
     await page.reload();
     await expect(log(page)).toContainText("Bir fonksiyonun grafiğini nasıl yorumlarım?");
     await expect(log(page)).toContainText("Sesli anlatır mısın?");
+  });
+
+  test("sessiz bir kayıt gönderilmez; öğrenciye duyulmadığı söylenir", async ({ page }) => {
+    await useSyntheticMicrophone(page, { ...TEST_TONE, amplitude: 0 });
+    await page.goto(`/ogrenci/siniflar/${fixture().classrooms.math}/robot`);
+    await expect(status(page)).toHaveText("Hazır");
+    let uploads = 0;
+    page.on("request", (r) => {
+      if (r.url().endsWith("/api/companion/talk")) uploads++;
+    });
+    await page.getByRole("button", { name: "Mikrofonla konuş" }).click();
+    await expect(status(page)).toContainText("Dinliyorum");
+    await page.waitForTimeout(1_200);
+    await page.getByRole("button", { name: "Bitir ve gönder" }).click();
+    await expect(page.getByText("Seni duyamadım. Mikrofona biraz daha yakın konuşmayı dene.")).toBeVisible();
+    await expect(status(page)).toHaveText("Hazır");
+    expect(uploads).toBe(0);
   });
 
   test("mikrofon izni reddedilince açıklama görür ve yazarak devam eder", async ({ page }) => {

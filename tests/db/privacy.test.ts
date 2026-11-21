@@ -234,6 +234,7 @@ describe("retention cleanup", () => {
       assessmentImports: 0,
       usageEvents: 0,
       quizAttempts: 0,
+      agentRecommendations: 0,
       storage: { deleted: 0, failed: 0, orphansQueued: 0 },
     });
     const left = (await db.select({ id: learningSession.id }).from(learningSession)).map((s) => s.id);
@@ -257,6 +258,7 @@ describe("retention cleanup", () => {
       assessmentImports: 0,
       usageEvents: 0,
       quizAttempts: 0,
+      agentRecommendations: 0,
       sessionDays: 30,
       robotDays: 30,
       assessmentDays: 365,

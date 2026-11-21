@@ -28,7 +28,7 @@ export const AGENT_TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
   strategy_select: "İzin verdiğiniz stratejiler arasından, toplanan kanıta göre kurala dayalı bir öneri yapar.",
 };
 
-export const AGENT_STRATEGIES = ["socratic", "scaffolded_hints", "worked_example", "concept_review", "source_guided", "self_check"] as const;
+export const AGENT_STRATEGIES = ["socratic", "scaffolded_hints", "worked_example", "concept_review", "explanation", "source_guided", "self_check"] as const;
 export type AgentStrategy = (typeof AGENT_STRATEGIES)[number];
 
 export const AGENT_STRATEGY_LABELS: Record<AgentStrategy, string> = {
@@ -36,6 +36,7 @@ export const AGENT_STRATEGY_LABELS: Record<AgentStrategy, string> = {
   scaffolded_hints: "Adım adım ipucu",
   worked_example: "Benzer çözümlü örnek",
   concept_review: "Önkoşul kavram tekrarı",
+  explanation: "Kısa kavram açıklaması",
   source_guided: "Öğretmen kaynağına dayalı açıklama",
   self_check: "Kendini sınama önerisi",
 };
@@ -73,6 +74,8 @@ export const DECISION_RATIONALES = [
   "student_asked_practice",
   "no_evidence_default",
   "persona_method",
+  "session_plan",
+  "teacher_correction",
 ] as const;
 export type DecisionRationale = (typeof DECISION_RATIONALES)[number];
 
@@ -82,6 +85,8 @@ export const RATIONALE_LABELS: Record<DecisionRationale, string> = {
   student_asked_practice: "öğrenci kendini denemek istedi ve uygun bir mini değerlendirme var",
   no_evidence_default: "belirgin bir kanıt yok; izin verilen varsayılan strateji",
   persona_method: "personanın öğretim yöntemine en yakın strateji",
+  session_plan: "oturum planının sıradaki adımı",
+  teacher_correction: "öğretmenin bu oturum için yaptığı düzeltme",
 };
 
 export const AGENT_LIMITS = {
@@ -98,11 +103,23 @@ export const AGENT_LIMITS = {
   plannerMaxTokens: 1024,
 } as const;
 
-export const FALLBACK_REASONS = ["disabled", "budget", "timeout", "step_limit", "tool_errors", "invalid_decision", "model_error"] as const;
+export const FALLBACK_REASONS = [
+  "disabled",
+  "budget",
+  "run_budget",
+  "timeout",
+  "step_limit",
+  "tool_errors",
+  "invalid_decision",
+  "model_error",
+  "teacher_paused",
+] as const;
 export type FallbackReason = (typeof FALLBACK_REASONS)[number];
 export const FALLBACK_LABELS: Record<FallbackReason, string> = {
   disabled: "ajan bu sırada kapatıldı ya da izinler değişti",
   budget: "günlük ajan bütçesi doldu",
+  run_budget: "bu karar için jeton ya da maliyet sınırı aşıldı",
+  teacher_paused: "öğretmen bu oturumdaki ajan kararını reddetti; oturum sabit personayla sürüyor",
   timeout: "karar süresi doldu",
   step_limit: "adım sınırına karar verilmeden ulaşıldı",
   tool_errors: "izin verilmeyen ya da hatalı araç çağrıları",
@@ -120,19 +137,111 @@ export type AgentConfig = z.infer<typeof agentConfigSchema>;
 
 export const DEFAULT_AGENT_CONFIG: AgentConfig = { tools: [], strategies: ["socratic", "scaffolded_hints"], maxSteps: AGENT_LIMITS.defaultSteps };
 
-/** The platform switch and daily run budgets (admin; stored in platform_setting "agentic"). Off by default. */
-export type AgentPolicy = { enabled: boolean; studentRunsPerDay: number; classRunsPerDay: number };
-export const DEFAULT_AGENT_POLICY: AgentPolicy = { enabled: false, studentRunsPerDay: 40, classRunsPerDay: 400 };
-export const AGENT_POLICY_BOUNDS = { studentRunsPerDay: { min: 1, max: 100 }, classRunsPerDay: { min: 1, max: 2000 } } as const;
+/**
+ * The platform switch, daily run budgets and per-run caps (admin; stored in platform_setting
+ * "agentic"). Off by default. Per-run caps stop a decision whose planning would use more tokens
+ * or (estimated) cost than allowed; the turn then falls back to the fixed persona.
+ */
+export type AgentPolicy = {
+  enabled: boolean;
+  studentRunsPerDay: number;
+  classRunsPerDay: number;
+  maxRunTokens: number;
+  maxRunCostUsd: number;
+};
+export const DEFAULT_AGENT_POLICY: AgentPolicy = { enabled: false, studentRunsPerDay: 40, classRunsPerDay: 400, maxRunTokens: 8000, maxRunCostUsd: 0.02 };
+export const AGENT_POLICY_BOUNDS = {
+  studentRunsPerDay: { min: 1, max: 100 },
+  classRunsPerDay: { min: 1, max: 2000 },
+  maxRunTokens: { min: 500, max: 50_000 },
+  maxRunCostUsd: { min: 0.001, max: 1 },
+} as const;
 
 export function normalizeAgentPolicy(raw: unknown): AgentPolicy {
   const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const bounded = (key: keyof typeof AGENT_POLICY_BOUNDS) => {
+  const bounded = (key: keyof typeof AGENT_POLICY_BOUNDS, integer: boolean) => {
     const n = value[key];
     const { min, max } = AGENT_POLICY_BOUNDS[key];
-    return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max ? n : DEFAULT_AGENT_POLICY[key];
+    return typeof n === "number" && Number.isFinite(n) && (!integer || Number.isInteger(n)) && n >= min && n <= max ? n : DEFAULT_AGENT_POLICY[key];
   };
-  return { enabled: value.enabled === true, studentRunsPerDay: bounded("studentRunsPerDay"), classRunsPerDay: bounded("classRunsPerDay") };
+  return {
+    enabled: value.enabled === true,
+    studentRunsPerDay: bounded("studentRunsPerDay", true),
+    classRunsPerDay: bounded("classRunsPerDay", true),
+    maxRunTokens: bounded("maxRunTokens", true),
+    maxRunCostUsd: bounded("maxRunCostUsd", false),
+  };
+}
+
+// --- Session plans (Phase 8B) ----------------------------------------------------------------------
+
+/**
+ * A short support plan for one learning session: a sequence of teacher-allowed strategies and where
+ * the session is in it. It lives only as long as the session (deleted with it) and holds no scores,
+ * levels or labels: only strategy codes and step states.
+ */
+export type PlanStep = { strategy: AgentStrategy; status: "pending" | "active" | "done" | "skipped"; setBy: "agent" | "teacher" };
+export type SessionPlan = {
+  steps: PlanStep[];
+  current: number;
+  status: "active" | "paused" | "completed";
+  adaptations: number;
+  /** A teacher correction not yet applied to a turn: the next turn uses it whatever the signal. */
+  corrected?: boolean;
+};
+
+/** Up to five kinds of support (e.g. review → explanation → hints → worked example → mini assessment). */
+export const PLAN_LIMITS = { maxSteps: 5, maxAdaptations: 12 } as const;
+
+/** What the student's latest message suggests, by fixed rules (never a judgement of mastery). */
+export const PLAN_SIGNALS = ["plan_start", "student_confused", "student_attempted", "asked_practice", "new_question", "neutral"] as const;
+export type PlanSignal = (typeof PLAN_SIGNALS)[number];
+export const PLAN_SIGNAL_LABELS: Record<PlanSignal, string> = {
+  plan_start: "oturumun ilk uyarlanmış mesajı",
+  student_confused: "öğrenci anlamadığını belirtti",
+  student_attempted: "öğrenci bir çözüm denemesi paylaştı (bu bir ustalık kanıtı sayılmaz)",
+  asked_practice: "öğrenci kendini denemek istedi",
+  new_question: "öğrenci yeni bir soru sordu",
+  neutral: "belirgin bir işaret yok",
+};
+
+export const PLAN_TRANSITIONS = ["created", "advanced", "stepped_back", "jumped_to_practice", "stayed", "teacher_corrected", "completed"] as const;
+export type PlanTransition = (typeof PLAN_TRANSITIONS)[number];
+export const PLAN_TRANSITION_LABELS: Record<PlanTransition, string> = {
+  created: "plan oluşturuldu",
+  advanced: "plan bir adım ilerledi",
+  stepped_back: "plan bir önceki desteğe döndü",
+  jumped_to_practice: "kendini sınama adımına geçildi",
+  stayed: "aynı adımda kalındı",
+  teacher_corrected: "öğretmenin düzeltmesi uygulandı",
+  completed: "plan tamamlandı; son adımla devam ediliyor",
+};
+
+// --- Teacher review (Phase 8B) ---------------------------------------------------------------------
+
+export const REVIEW_VERDICTS = ["approved", "rejected", "corrected"] as const;
+export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
+export const REVIEW_VERDICT_LABELS: Record<ReviewVerdict, string> = {
+  approved: "Onaylandı",
+  rejected: "Reddedildi (bu oturumda ajan durdu)",
+  corrected: "Düzeltildi",
+};
+
+/**
+ * The teacher-readable record of a review. A review affects only that session (and is undone with
+ * it); it never changes the teacher's settings, global rules or any model.
+ */
+export function explainReview(review: { verdict: ReviewVerdict; correctedStrategy: string | null }): string {
+  switch (review.verdict) {
+    case "approved":
+      return "Öğretmen bu kararı onayladı. Hiçbir ayar değişmedi.";
+    case "rejected":
+      return "Öğretmen bu kararı reddetti: bu oturumda ajan durduruldu ve sabit persona yanıt veriyor. Genel kurallar ve diğer oturumlar değişmedi.";
+    case "corrected": {
+      const label = AGENT_STRATEGY_LABELS[review.correctedStrategy as AgentStrategy] ?? "?";
+      return `Öğretmen bu kararı düzeltti: bu oturumda sıradaki destek “${label}” olarak ayarlandı. Yalnızca bu oturum etkilenir; genel kurallar değişmez ve hiçbir model yeniden eğitilmez.`;
+    }
+  }
 }
 
 // --- Decision records ----------------------------------------------------------------------------
@@ -151,6 +260,10 @@ export type AgentDecision = {
   planner: "mock" | "claude" | "scripted";
   model: string | null;
   durationMs: number;
+  /** The session plan after this decision (Phase 8B); null for fallbacks and previews without a plan. */
+  plan?: { steps: AgentStrategy[]; current: number; transition: PlanTransition; signal: PlanSignal } | null;
+  /** Planning tokens and estimated cost of this run (for the per-run caps). */
+  usage?: { tokens: number; costUsd: number } | null;
 };
 
 /** A decision as stored with its reply, with the explanation teachers read. */
@@ -164,8 +277,13 @@ const STATUS_LABELS: Record<AgentStepStatus, string> = {
   invalid: " (geçersiz araç çağrısı)",
 };
 
+function explainPlan(plan: NonNullable<AgentDecision["plan"]>): string {
+  const sequence = plan.steps.map((s, i) => `${i + 1}) ${AGENT_STRATEGY_LABELS[s]}`).join(" → ");
+  return ` Oturum planı: ${sequence}; şu an ${plan.current + 1}. adım (${PLAN_TRANSITION_LABELS[plan.transition]}; ${PLAN_SIGNAL_LABELS[plan.signal]}).`;
+}
+
 /** The teacher-readable explanation of a decision, built only from codes and server summaries. */
-export function explainDecision(decision: Pick<AgentDecision, "outcome" | "fallbackReason" | "strategy" | "rationale" | "steps">): string {
+export function explainDecision(decision: Pick<AgentDecision, "outcome" | "fallbackReason" | "strategy" | "rationale" | "steps" | "plan">): string {
   const steps = decision.steps.map((s) => {
     const label = AGENT_TOOL_LABELS[s.tool as AgentToolName] ?? `bilinmeyen araç “${s.tool.slice(0, 40)}”`;
     const reason = s.reason && REASON_LABELS[s.reason] ? ` — ${REASON_LABELS[s.reason]}` : "";
@@ -178,5 +296,5 @@ export function explainDecision(decision: Pick<AgentDecision, "outcome" | "fallb
   }
   const strategy = decision.strategy ? AGENT_STRATEGY_LABELS[decision.strategy] : "?";
   const why = decision.rationale.map((r) => RATIONALE_LABELS[r]).filter(Boolean);
-  return `Seçilen strateji: ${strategy}${why.length ? ` (gerekçe: ${why.join("; ")})` : ""}. ${used}`;
+  return `Seçilen strateji: ${strategy}${why.length ? ` (gerekçe: ${why.join("; ")})` : ""}.${decision.plan ? explainPlan(decision.plan) : ""} ${used}`;
 }

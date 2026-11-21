@@ -1,7 +1,17 @@
 import "server-only";
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { agentDecision, companionAudio, learningMessage, learningSession, messageSource, personalizationDecision, studentImage } from "@/db/schema";
+import {
+  agentDecision,
+  agentPlan,
+  companionAudio,
+  learningMessage,
+  learningSession,
+  messageSource,
+  personalizationDecision,
+  safeguardingEvent,
+  studentImage,
+} from "@/db/schema";
 import type { CitedSource } from "@/lib/resources";
 import { COMPANION_MAX_RECORDING_SECONDS } from "@/lib/companion-config";
 import { imageStore } from "@/server/images/config";
@@ -40,6 +50,8 @@ export type CompanionTalkResult = {
   agent: { outcome: "adapted" | "fallback"; strategy: string | null; explanation: string } | null;
   /** The reply was shaped by results (the usual personalization, or the agent's result summary). */
   personalized: boolean;
+  /** How this reply was produced (research logging): fixed persona, adapted, fallback or safe reply. */
+  supportMode: "fixed" | "adaptive" | "fallback" | "safeguard";
 };
 
 /** The assignment a student turn runs under (from the database, never from the request). */
@@ -137,6 +149,10 @@ export async function companionTalk(
      * on and the teacher configured it. Previews run it but store nothing.
      */
     agent?: AgentTurn | null;
+    /** Web robot safeguarding check (fixed safe reply for risky messages). */
+    safeguard?: (text: string) => { category: string; reply: Reply } | null;
+    /** Store a safeguarding record (only when the school's review procedure is configured and approved). */
+    recordSafeguarding?: boolean;
   },
   config: TurnConfig = WEB_ROBOT_CONFIG,
   providers: TurnProviders = aiProviders,
@@ -161,6 +177,7 @@ export async function companionTalk(
   let turn: Awaited<ReturnType<typeof runTurn>>;
   let sessionId = existingSessionId;
   let imageId: string | null = null;
+  let supportMode: CompanionTalkResult["supportMode"] = "fixed";
   let now = Date.now();
   try {
     turn = await runTurn(
@@ -175,13 +192,15 @@ export async function companionTalk(
         maxRecordingSeconds: COMPANION_MAX_RECORDING_SECONDS,
         image: image ? { data: image.data, mediaType: image.contentType, width: image.width, height: image.height } : null,
         retrieve: request.sources ? (text, history) => retrieveSources(request.sources!, text, history) : undefined,
-        adapt: request.agent ? (text, history) => request.agent!.adapt(text, history) : undefined,
+        adapt: request.agent ? (text, history) => request.agent!.adapt(text, history, existingSessionId) : undefined,
+        safeguard: request.safeguard,
       },
       providers,
     );
     now = Date.now();
 
     const { transcript, reply } = turn;
+    supportMode = turn.safeguarding ? "safeguard" : turn.adaptation ? (turn.adaptation.personality != null ? "adaptive" : "fallback") : "fixed";
     if (studentAccess && (transcript || image)) {
       const saved = await db.transaction(async (tx) => {
         let id = existingSessionId;
@@ -206,13 +225,44 @@ export async function companionTalk(
           .insert(learningMessage)
           .values([
             { sessionId: id, role: "user", content: transcript, inputMode: request.input.kind, createdAt: new Date(now) },
-            { sessionId: id, role: "assistant", content: reply.text, emotion: reply.emotion, createdAt: new Date(now + 1) },
+            { sessionId: id, role: "assistant", content: reply.text, emotion: reply.emotion, supportMode, createdAt: new Date(now + 1) },
           ])
           .returning({ id: learningMessage.id, role: learningMessage.role });
         const said = rows.find((r) => r.role === "user")!;
         const attached = pendingKey && image ? await attachPendingImage(tx, said.id, pendingKey, image) : null;
         const replyId = rows.find((r) => r.role === "assistant")!.id;
         const adapted = turn.adaptation?.personality != null;
+        if (turn.safeguarding && request.recordSafeguarding) {
+          // Only under the school's approved review procedure: the category, not the message.
+          await tx.insert(safeguardingEvent).values({
+            messageId: said.id,
+            classroomId: studentAccess.classroom.id,
+            studentId: access.user.id,
+            category: turn.safeguarding.category,
+          });
+        }
+        if (assigned && turn.adaptation?.plan) {
+          // The session's plan (strategy codes and step states only), kept with the session. It is
+          // replaced only if it is still the plan this turn started from, so a teacher's rejection
+          // or correction made while the turn was running is never overwritten.
+          const base = turn.adaptation.planBase ?? null;
+          const insert = tx.insert(agentPlan).values({
+            sessionId: id,
+            classroomId: studentAccess.classroom.id,
+            assignmentId: assigned.id,
+            studentId: access.user.id,
+            personaVersionId: assigned.personaVersionId,
+            assignmentRevision: assigned.revision,
+            plan: turn.adaptation.plan,
+          });
+          await (base
+            ? insert.onConflictDoUpdate({
+                target: agentPlan.sessionId,
+                set: { plan: turn.adaptation.plan, updatedAt: new Date() },
+                setWhere: sql`${agentPlan.plan} = ${JSON.stringify(base)}::jsonb`,
+              })
+            : insert.onConflictDoNothing({ target: agentPlan.sessionId }));
+        }
         if (assigned && turn.adaptation) {
           // Codes, counts and server summaries only; deleted with the message.
           const { record } = turn.adaptation;
@@ -230,6 +280,9 @@ export async function companionTalk(
             planner: record.planner,
             model: record.model,
             durationMs: record.durationMs,
+            plan: record.plan ?? null,
+            runTokens: record.usage?.tokens ?? null,
+            runCostUsd: record.usage?.costUsd ?? null,
           });
         }
         // The usual results context was used only when the agent didn't adapt the reply.
@@ -303,6 +356,7 @@ export async function companionTalk(
     personalized:
       turn.adaptation?.personality != null
         ? turn.adaptation.usedPerformance
-        : Boolean(request.personalization && (turn.transcript || image)),
+        : Boolean(request.personalization && !turn.safeguarding && (turn.transcript || image)),
+    supportMode,
   };
 }

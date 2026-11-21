@@ -130,10 +130,12 @@ async function StudentAssignment({ params }: Pick<PageProps<"/ogrenci/siniflar/[
             <Alert data-testid="agent-notice">
               <BotIcon />
               <AlertDescription>
-                Öğretmenin bu ödevde robotun yardımını uyarlamasına izin verdi: robot, öğretmeninin seçtiği araçlarla (ör. ders
-                kaynakları{" "}
-                ya da bu konudaki sonuç özetin) nasıl yardım edeceğine karar verebilir. Notlarını değiştiremez, ödev ya da
-                değerlendirme yayımlayamaz, senin yerine değerlendirme gönderemez. Öğretmenin bu kararların özetini görebilir.
+                Öğretmenin bu ödevde robotun yardımını uyarlamasına izin verdi. Robot bu sohbet için kısa bir yardım planı yapar
+                (ör. önce temel konuyu hatırlatmak, sonra açıklama, ipucu ya da öğretmeninin mini değerlendirmesini önermek) ve
+                mesajlarına göre sıradaki yardımı seçer. Bir cevabın, konuyu öğrendiğin anlamına geldiğine karar vermez; sana
+                seviye ya da etiket vermez, plan sohbetle birlikte biter. Uyarlanan yanıtlar “Uyarlanmış yardım” ile işaretlenir.
+                Notlarını değiştiremez, ödev ya da değerlendirme yayımlayamaz, senin yerine değerlendirme gönderemez. Öğretmenin
+                bu kararların özetini görebilir ve düzeltebilir.
               </AlertDescription>
             </Alert>
           )}

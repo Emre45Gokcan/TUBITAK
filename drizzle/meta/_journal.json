@@ -99,6 +99,13 @@
       "when": 1795207597756,
       "tag": "0013_agentic_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795251757609,
+      "tag": "0014_agentic_adaptation",
+      "breakpoints": true
     }
   ]
 }

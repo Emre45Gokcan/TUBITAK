@@ -22,7 +22,7 @@ async function AgentAdmin() {
   const data = await getAgentAdministration();
   return (
     <div className="grid gap-6">
-      <PageHeader title="Öğretmen denetimli ajan" description="Platform anahtarı ve günlük bütçeler. Varsayılan: kapalı." />
+      <PageHeader title="Öğretmen denetimli ajan" description="Platform anahtarı, günlük bütçeler ve karar başına sınırlar. Varsayılan: kapalı." />
       <Alert>
         <ShieldCheckIcon />
         <AlertDescription>
@@ -44,7 +44,8 @@ async function AgentAdmin() {
             Platform anahtarı ve bütçeler
           </CardTitle>
           <CardDescription>
-            Bütçe dolunca ajan çalışmaz, sabit persona her zamanki gibi yanıt verir. Son 30 gün: {data.runs.total} ajan kararı
+            Bütçe ya da karar başına sınır dolunca ajan çalışmaz, sabit persona her zamanki gibi yanıt verir. Gerçek Claude
+            planlaması kapalıdır (kurala dayalı planlayıcı kullanılır). Son 30 gün: {data.runs.total} ajan kararı
             ({data.runs.failed} başarısız), {data.decisions.adapted} uyarlama, {data.decisions.fallback} sabit personaya dönüş; ajanı
             açık sınıf sayısı {data.classesEnabled}.
           </CardDescription>

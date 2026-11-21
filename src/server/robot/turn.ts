@@ -3,7 +3,7 @@
 // runs STT → Claude → TTS. Providers are injected so tests never reach a paid API.
 import { type RobotEmotion, normalizeEmotion } from "@/lib/robot-config";
 import { parseWav } from "@/lib/wav";
-import type { AgentRecord } from "@/lib/agent";
+import type { AgentRecord, SessionPlan } from "@/lib/agent";
 import { RobotApiError } from "./errors";
 import type { HistoryMessage, Reply, ReplyChannel, ReplyImage, ReplyInput, TokenUsage } from "./reply-format";
 import { type SourceChunk, stripSourceMarkers, validateCitations } from "./sources";
@@ -40,7 +40,16 @@ export type TurnConfig = {
  * sources to answer with, or a fallback (personality null: the fixed persona answers exactly as it
  * would without the agent, with its usual sources and personalization).
  */
-export type TurnAdaptation = { personality: string | null; sources: SourceChunk[] | null; record: AgentRecord; usedPerformance: boolean };
+export type TurnAdaptation = {
+  personality: string | null;
+  sources: SourceChunk[] | null;
+  record: AgentRecord;
+  usedPerformance: boolean;
+  /** The session plan to keep (Phase 8B; adapted student turns only). */
+  plan: SessionPlan | null;
+  /** The plan this turn started from: the stored plan is replaced only if it is still this one. */
+  planBase?: SessionPlan | null;
+};
 
 export type TurnResult = {
   /** What the user said (voice) or typed (text). Empty when a recording had no speech. */
@@ -55,6 +64,8 @@ export type TurnResult = {
   sources: { retrieved: SourceChunk[]; cited: SourceChunk[]; dropped: number } | null;
   /** Null unless the agent ran for this turn (adapted or fell back). */
   adaptation: TurnAdaptation | null;
+  /** Set when the message matched the safeguarding check and the fixed safe reply was used. */
+  safeguarding: { category: string } | null;
   /** What the turn used, for usage metering (no content). */
   metering: {
     /** Null when Claude wasn't called (e.g. a silent recording). */
@@ -99,6 +110,11 @@ export async function runTurn(
     retrieve?: (text: string, history: HistoryMessage[]) => Promise<SourceChunk[]>;
     /** Assignment chat with the agent on: decides how to help (after speech-to-text). Never set for the physical robot. */
     adapt?: (text: string, history: HistoryMessage[]) => Promise<TurnAdaptation>;
+    /**
+     * Web robot only: a risky message gets this fixed reply instead of the AI (no history, agent,
+     * retrieval or model call). Never set for the physical robot.
+     */
+    safeguard?: (text: string) => { category: string; reply: Reply } | null;
   },
   providers: TurnProviders,
 ): Promise<TurnResult> {
@@ -120,7 +136,12 @@ export async function runTurn(
   let reply = DIDNT_HEAR;
   let sources: TurnResult["sources"] = null;
   let adaptation: TurnAdaptation | null = null;
-  if (transcript || image) {
+  let safeguarding: TurnResult["safeguarding"] = null;
+  const guarded = transcript && options.safeguard ? options.safeguard(transcript) : null;
+  if (guarded) {
+    reply = guarded.reply;
+    safeguarding = { category: guarded.category };
+  } else if (transcript || image) {
     const history = await options.loadHistory();
     adaptation = options.adapt ? await options.adapt(transcript, history) : null;
     const adapted = adaptation?.personality != null;
@@ -155,6 +176,7 @@ export async function runTurn(
     speech,
     sources,
     adaptation,
+    safeguarding,
     metering: { tokens: reply.usage ?? null, recordingSeconds, spokenChars: speech ? reply.text.length : null },
   };
 }

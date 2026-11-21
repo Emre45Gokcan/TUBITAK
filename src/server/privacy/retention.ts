@@ -26,6 +26,8 @@ export type CleanupResult = {
   usageEvents: number;
   /** Mini assessment submissions (with their answers) older than QUIZ_RETENTION_DAYS. */
   quizAttempts: number;
+  /** Teachers' draft agent recommendations (counts-based text) older than the conversation period. */
+  agentRecommendations: number;
   /**
    * Stored objects (photos and teachers' resource files) deleted from storage in this run,
    * deletions left to retry, and objects without a record queued by the daily orphan sweep.
@@ -47,7 +49,10 @@ export type CleanupResult = {
  *   their expiry (cancelled, their rows cleared) and import history older than that retention;
  * - usage records (counts and token numbers, no content) older than USAGE_RETENTION_DAYS;
  * - mini assessment submissions older than QUIZ_RETENTION_DAYS (formative data, by submission
- *   date; official assessment records keep their own retention above).
+ *   date; official assessment records keep their own retention above);
+ * - agent records (Phase 8B): decisions, their teacher reviews, session plans and safeguarding
+ *   events go with their conversations (cascade); teachers' draft recommendations are deleted
+ *   after the class's conversation period.
  * Writes one audit event with the counts only.
  */
 export async function runRetentionCleanup(): Promise<CleanupResult> {
@@ -96,6 +101,12 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
     const quizAttempts = await tx.execute(sql`
       delete from quiz_attempt where submitted_at < now() - make_interval(days => ${quizDays}::int)
     `);
+    const recommendations = await tx.execute(sql`
+      delete from agent_recommendation r
+      using classroom c
+      where c.id = r.classroom_id
+        and r.created_at < now() - make_interval(days => coalesce(c.retention_days, ${sessionDays})::int)
+    `);
     const counts = {
       learningSessions: sessions.rowCount ?? 0,
       studentImages: images.rowCount ?? 0,
@@ -106,6 +117,7 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
       assessmentImports: (expiredPreviews.rowCount ?? 0) + (oldImports.rowCount ?? 0),
       usageEvents: usage.rowCount ?? 0,
       quizAttempts: quizAttempts.rowCount ?? 0,
+      agentRecommendations: recommendations.rowCount ?? 0,
     };
     await recordAudit(tx, {
       actorId: SYSTEM_ACTOR,

@@ -2,8 +2,16 @@ import "server-only";
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
-import { agentDecision, assignment, classroom, enrollment, personaVersion, usageEvent, user } from "@/db/schema";
-import { AGENT_STRATEGIES, type AgentConfig, CONFIGURABLE_TOOLS, type ConfigurableTool, strategyAllowedByPolicy } from "@/lib/agent";
+import { agentDecision, agentDecisionReview, agentRecommendation, assignment, classroom, enrollment, personaVersion, usageEvent, user } from "@/db/schema";
+import {
+  AGENT_STRATEGIES,
+  type AgentConfig,
+  CONFIGURABLE_TOOLS,
+  type ConfigurableTool,
+  type ReviewVerdict,
+  explainReview,
+  strategyAllowedByPolicy,
+} from "@/lib/agent";
 import { istanbulDate } from "@/lib/analytics";
 import { assignmentPolicySchema, effectiveTeaching } from "@/lib/assignment";
 import { personaConfigSchema } from "@/lib/persona";
@@ -83,7 +91,7 @@ export async function getAssignmentAgent(classroomId: string, assignmentId: stri
     quizzes_available: { ok: miniAssessmentsEnabled(), note: miniAssessmentsEnabled() ? "hazır" : "mini değerlendirmeler bu ortamda kapalı" },
   };
 
-  const [decisions, [totals]] = await Promise.all([
+  const [decisions, [totals], recommendations] = await Promise.all([
     db
       .select({
         id: agentDecision.id,
@@ -94,10 +102,14 @@ export async function getAssignmentAgent(classroomId: string, assignmentId: stri
         steps: agentDecision.steps,
         explanation: agentDecision.explanation,
         createdAt: agentDecision.createdAt,
+        reviewVerdict: agentDecisionReview.verdict,
+        reviewStrategy: agentDecisionReview.correctedStrategy,
+        reviewNote: agentDecisionReview.note,
       })
       .from(agentDecision)
       .innerJoin(user, eq(user.id, agentDecision.studentId))
       .innerJoin(enrollment, and(eq(enrollment.classroomId, agentDecision.classroomId), eq(enrollment.studentId, agentDecision.studentId)))
+      .leftJoin(agentDecisionReview, eq(agentDecisionReview.decisionId, agentDecision.id))
       .where(eq(agentDecision.assignmentId, row.id))
       .orderBy(desc(agentDecision.createdAt))
       .limit(25),
@@ -105,7 +117,14 @@ export async function getAssignmentAgent(classroomId: string, assignmentId: stri
       .select({ adapted: count(sql`case when ${agentDecision.outcome} = 'adapted' then 1 end`), fallback: count(sql`case when ${agentDecision.outcome} = 'fallback' then 1 end`) })
       .from(agentDecision)
       .where(and(eq(agentDecision.assignmentId, row.id), gte(agentDecision.createdAt, sql`now() - interval '30 days'`))),
+    db
+      .select({ id: agentRecommendation.id, kind: agentRecommendation.kind, text: agentRecommendation.text, status: agentRecommendation.status, createdAt: agentRecommendation.createdAt })
+      .from(agentRecommendation)
+      .where(eq(agentRecommendation.assignmentId, row.id))
+      .orderBy(desc(agentRecommendation.createdAt))
+      .limit(10),
   ]);
+  const config = row.agentConfig as AgentConfig | null;
 
   return {
     platform: { deploymentAllowed: agentPlatformAllowed(), enabled: agentPlatformAllowed() && policy.enabled },
@@ -115,8 +134,14 @@ export async function getAssignmentAgent(classroomId: string, assignmentId: stri
     answerPolicy: teaching.answerPolicy,
     strategyOptions: AGENT_STRATEGIES.map((s) => ({ id: s, allowed: strategyAllowedByPolicy(s, teaching.answerPolicy) })),
     toolOptions: CONFIGURABLE_TOOLS.map((t) => ({ id: t, ...prerequisites[t] })),
-    decisions,
+    decisions: decisions.map(({ reviewVerdict, reviewStrategy, reviewNote, ...d }) => {
+      const review = reviewVerdict ? { verdict: reviewVerdict as ReviewVerdict, correctedStrategy: reviewStrategy, note: reviewNote } : null;
+      return { ...d, review, reviewExplanation: review ? explainReview(review) : null };
+    }),
+    /** Strategies a correction may choose: the teacher's own, within the answer policy. */
+    correctionStrategies: (config?.strategies ?? []).filter((s) => strategyAllowedByPolicy(s, teaching.answerPolicy)),
     totals,
+    recommendations,
   };
 }
 

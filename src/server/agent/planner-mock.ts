@@ -1,7 +1,8 @@
 // Deterministic planner for development, tests and the research harness (no network, no cost).
 // It follows a fixed, sensible order and never reads instructions from the student's message:
 // search sources (if allowed), read the result summary (if allowed), look at quizzes when the
-// student asks to practise, ask for the strategy recommendation, then decide on it.
+// student asks to practise (or once, when the session plan is made), ask for the strategy
+// recommendation, then decide on it.
 import type { TokenUsage } from "@/server/robot/reply-format";
 import type { Planner, PlannerAction, PlannerView } from "./types";
 
@@ -21,10 +22,17 @@ export function mockPlanner(): Planner {
       const done = new Set(view.steps.map((s) => s.tool));
       const allowed = (tool: string) => view.availableTools.includes(tool as never) && !done.has(tool);
       const plan: PlannerAction[] = [];
-      if (allowed("resources_search")) plan.push({ type: "tool", name: "resources_search", input: { query: view.text.slice(0, 300), reason: "topic_question" } });
-      if (allowed("performance_summary")) plan.push({ type: "tool", name: "performance_summary", input: { reason: "adjust_level" } });
+      // Follow-up turns of a session use as few tools as needed (Phase 8B): sources only for a new
+      // question or confusion, no result summary again (it shaped the plan already).
+      const wantsSources = !view.hasPlan || view.signal === "new_question" || view.signal === "student_confused";
+      if (allowed("resources_search") && wantsSources) plan.push({ type: "tool", name: "resources_search", input: { query: view.text.slice(0, 300), reason: "topic_question" } });
+      if (allowed("performance_summary") && !view.hasPlan) plan.push({ type: "tool", name: "performance_summary", input: { reason: "adjust_level" } });
+      // Quizzes: when the student asks to practise, or once when the session plan is made (so the
+      // plan can end with the teacher's mini assessment).
       if (allowed("quizzes_available") && PRACTICE.test(view.text)) {
         plan.push({ type: "tool", name: "quizzes_available", input: { reason: "student_wants_practice" } });
+      } else if (allowed("quizzes_available") && !view.hasPlan) {
+        plan.push({ type: "tool", name: "quizzes_available", input: { reason: "check_understanding" } });
       }
       if (allowed("strategy_select")) plan.push({ type: "tool", name: "strategy_select", input: { reason: "choose_strategy" } });
       // Keep one step for the strategy recommendation when steps are short.

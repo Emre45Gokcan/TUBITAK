@@ -523,11 +523,76 @@ Switching off any level (or *Ajanı hemen kapat*) applies to the next message, a
 
 `npm run research:agent` compares fixed-persona support with teacher-controlled adaptive agent support on synthetic scenarios (`src/server/agent/research/`). It uses mock AI, an in-memory data source with the same scope rules and a deterministic clock, and writes [Docs/research/agent-comparison-synthetic.md](Docs/research/agent-comparison-synthetic.md) byte-for-byte reproducibly. **It shows technical behaviour, not learning effectiveness**; the report includes a protocol outline for an approved study.
 
+## Adaptive pedagogical support (Phase 8B)
+
+Built on the Phase 8A agent, with the same switches (all off by default) and the same limits. Real Claude planning stays disabled: the rule-based mock planner is used unless `AGENT_CLAUDE_PLANNER=1` is set, and it is set nowhere. **Don't enable adaptive assistance for real students.**
+
+### Session plans
+
+- **What a plan is:** for each learning session, a short sequence of the teacher's allowed strategies, built on the session's first adapted message (`src/server/agent/plan.ts`). Example: prerequisite review → short explanation → guided hints → worked example → suggest the teacher's mini assessment. It has at most five steps, and every step respects the persona version, the assignment's answer policy and the teacher's configuration. A source-guided step needs matching teacher sources; a mini-assessment step needs an open one.
+- **How it adapts:** after each new message, by fixed rules on the message's wording (never the planner's judgement):
+  - *confused*: back to the previous kind of support, or a prerequisite review in front;
+  - *an attempt*: the next step;
+  - *asks to practise*: the mini-assessment step, when one is open;
+  - otherwise: stay.
+- **Not a mastery judgement:** moving on doesn't mean the student has learned anything. The record says so, and the reply prompt tells the model not to judge the student or describe the plan.
+- **Bounds:** at most 12 adaptations per session.
+- **What a plan holds:** strategy codes and step states only, with no scores, levels or labels (`agent_plan`). It ends with the session; a teacher's edit to the assignment starts a new session and a new plan.
+- **Fewer tool calls:** follow-up turns skip the result summary and search sources only for a new question or confusion. The teacher's quizzes are checked once, when the plan is made.
+
+### Teacher review and recommendations
+
+- **Reviewing a decision:** on the assignment page the class teacher can approve, reject or correct each recent decision (current students only), with an optional private note.
+  - *Reject* stops the agent in that session (fallback `teacher_paused`, no budget used).
+  - *Correct* sets that session's next support to one of the teacher's allowed strategies; the next turn uses it whatever the student writes.
+  - Approving after a rejection resumes the agent.
+- **What a review never does:** it affects only that session. Settings, global rules and models never change, and nothing is retrained from feedback.
+- **Where reviews show:** on the assignment page and in the transcript view (`explainReview`).
+- **Audit:** the verdict and strategy codes only, never the note.
+- **Draft recommendations:** on request, from the last 30 days of decisions and reviews. A count about students needs at least 5 distinct current students, and drafts carry no names or individual results. Kinds:
+  - many plans starting with a prerequisite review;
+  - practice requests without an open mini assessment;
+  - a high fallback share;
+  - repeated corrections;
+  - repeated rejections.
+
+  Drafts are text for the teacher to acknowledge or dismiss. The agent never changes assignments, grades or results. They are deleted after the conversation retention period.
+
+### Budgets and fallback
+
+- **Per-run caps:** besides the daily budgets, each run has a token cap and an estimated-cost cap (admin, `/admin/ajan`; defaults 8000 tokens and $0.02). They are checked after every planner call; exceeding one means fallback `run_budget`. Usage is stored on the decision (`run_tokens`, `run_cost_usd`).
+- **Unchanged from 8A:** allowlists, timeouts, step limits and the kill switches. Any failure means the fixed persona answers exactly as before.
+
+### Transparency for students
+
+- **Notice:** students are told that the robot keeps a short plan for the chat and chooses the next kind of help from their messages. It never decides they have learned something, never gives them a level or label, and the plan ends with the chat. The teacher sees and can correct the decisions.
+- **Marked replies:** adapted replies show a small *Uyarlanmış yardım* tag (also after a reload). Students never see the strategy, the plan or any result range.
+
+### Safeguarding
+
+- **Safe replies:** risky messages (fixed Turkish phrases for self-harm, abuse, harm to others and acute distress) get a fixed safe reply with no AI call and no agent run (`src/lib/safeguarding.ts`).
+- **Human review:** off until an admin records the school's approved procedure and designates admin reviewers at `/admin/guvenlik`. Only then are matched messages recorded (category only; `safeguarding_event`), shown to the designated reviewers (each view audited) and mentioned in the reply.
+- **Never automatic:** nothing notifies outside parties.
+- **Procedure:** [Docs/safeguarding.md](Docs/safeguarding.md).
+
+### Research conditions
+
+- **Condition per reply:** each stored reply records which support produced it: `learning_message.support_mode` is `fixed` (condition A), `adaptive` (condition B), `fallback` (B fell back to A) or `safeguard`.
+- **Synthetic sessions:** `npm run research:agent` adds multi-turn sessions that log both conditions per turn: plan moves, a teacher correction, injection mid-session, and run-budget fallback.
+- **No outcome claims:** the report makes no claim about learning outcomes. No real students are assigned to research conditions without ethical and institutional approval.
+
+### Privacy and retention
+
+- **Retention and deletion:** plans, reviews and safeguarding records are deleted with the conversation (30-day provisional retention, deletion requests). Draft recommendations are deleted after the class's conversation period.
+- **Audit log:** never holds plans, notes, messages or procedure text.
+- **Export:** these agent and safeguarding records are not in the student's self-service export; see [Docs/data-access-requests.md](Docs/data-access-requests.md).
+
 ## Privacy notes (read before using real student data)
 
 - **Shared memory on the physical robot.** The robot doesn't know who is speaking. With *Konuşma geçmişini sakla* on (the default for new robots), every person who talks to one robot ends up in the same `robot_message` history, and the last 20 messages are sent to Claude in the next person's conversation. One student's words can therefore reach another student's answers, and admins can read the whole history. **Until per-student isolation exists, turn memory off on any robot used by more than one student, and don't run multi-student sessions on a physical robot.** The dashboard shows this warning next to the setting.
 - **Web robot data.** Stored per student and class: the transcript or typed text of each turn and the reply (`learning_session`, `learning_message`), plus photos sent in assignments that allow them (cleaned JPEG in private storage, facts in `student_image`). Not stored: the student's voice, teacher preview photos, or any photo metadata. A photo can still *show* personal data (a name on the page, a face); students are told not to include it, and the AI is told not to repeat it, but nothing detects it automatically. Spoken replies can be fetched for 10 minutes; expired ones are deleted by the next web robot request. Deleting a user or class deletes their conversations (`on delete cascade`).
 - **Phase 4 added** configurable retention with automatic cleanup, student export and deletion requests, admin-gated and audited transcript access, and student notices about who can read conversations. **Still not done:** consent records (parent/student acknowledgement), account deletion and admin-side export for a whole account, the school's retention period and policy texts, and a KVKK review. Retention defaults are provisional. Use synthetic data only until the school has approved the policy and lawful basis.
+- **Safeguarding (Phase 8B):** safe replies are on by default and store nothing extra. Human review records matched messages for designated admins only after the school records its approved procedure; until then the platform never claims that anyone is monitoring, and it never notifies outside parties.
 - **Agentic assistance (Phase 8A)** is off at every level by default. With the real planner, the student's message, the assignment topic and tool summaries (resource titles, result ranges, quiz titles) go to the AI provider; keep the platform switch off for real students until the school has approved it.
 - **Mini assessments (Phase 7C)** hold students' written answers and teachers' scores. AI score suggestions send written answers (without names) to the AI provider only when a teacher asks, and only where `MINI_ASSESSMENT_AI_ENABLED` allows it; keep it off for real students until the school's agreement with the provider covers it. The 90-day retention is provisional.
 - **Teacher resources (Phase 7B)** are teacher material, not student data: kept until the teacher deletes them (or the class or account is deleted), not subject to conversation retention. Excerpts shown under replies are stored with the conversation and follow its retention. Teachers are asked not to upload files with student data; nothing scans for it automatically. Retrieved excerpts reach the AI provider like the rest of the prompt.

@@ -44,6 +44,7 @@ describe("runTurn", () => {
       metering: { tokens: null, recordingSeconds: 1.5, spokenChars: "Harika bir soru!".length },
       sources: null,
       adaptation: null,
+      safeguarding: null,
     });
     expect(providers.generateReply).toHaveBeenCalledWith(
       expect.objectContaining({ channel: "web", history, userText: "Türev nedir?" }),
@@ -91,6 +92,7 @@ describe("runTurn", () => {
       metering: { tokens: null, recordingSeconds: null, spokenChars: null },
       sources: null,
       adaptation: null,
+      safeguarding: null,
     });
     expect(providers.transcribe).not.toHaveBeenCalled();
     expect(providers.generateReply).not.toHaveBeenCalled();
@@ -214,7 +216,7 @@ describe("runTurn", () => {
     it("an adapted turn answers with the agent's persona block and its sources, not the usual retrieval", async () => {
       const providers = fakeProviders();
       const retrieve = vi.fn(async () => []);
-      const adapt = vi.fn(async () => ({ personality: "PERSONA + UYARLAMA", sources: null, record, usedPerformance: false }));
+      const adapt = vi.fn(async () => ({ personality: "PERSONA + UYARLAMA", sources: null, record, usedPerformance: false, plan: null }));
       const result = await runTurn({ ...base, input: { kind: "text", text: "Kırılma nedir?" }, retrieve, adapt }, providers);
       const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
       expect(request.personality).toBe("PERSONA + UYARLAMA");
@@ -227,7 +229,7 @@ describe("runTurn", () => {
       const providers = fakeProviders();
       const retrieve = vi.fn(async () => []);
       const fallback = { ...record, outcome: "fallback" as const, fallbackReason: "budget" as const, strategy: null };
-      const adapt = vi.fn(async () => ({ personality: null, sources: null, record: fallback, usedPerformance: false }));
+      const adapt = vi.fn(async () => ({ personality: null, sources: null, record: fallback, usedPerformance: false, plan: null }));
       const result = await runTurn({ ...base, input: { kind: "text", text: "Kırılma nedir?" }, retrieve, adapt }, providers);
       const [request] = providers.generateReply.mock.calls[0] as unknown as [ReplyInput];
       expect(request.personality).toBe(config.personality);

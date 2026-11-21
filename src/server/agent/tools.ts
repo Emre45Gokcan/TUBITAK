@@ -2,7 +2,16 @@
 // Input schemas are strict: no extra keys (so no "studentId", "classroomId" or the like) and a
 // fixed reason code. Identity and scope always come from the server-side AgentScope.
 import { z } from "zod";
-import { AGENT_STRATEGY_LABELS, type AgentStrategy, type AgentToolName, type DecisionRationale, TOOL_REASONS } from "@/lib/agent";
+import {
+  AGENT_STRATEGY_LABELS,
+  type AgentStrategy,
+  type AgentToolName,
+  type DecisionRationale,
+  PLAN_TRANSITION_LABELS,
+  type PlanSignal,
+  type SessionPlan,
+  TOOL_REASONS,
+} from "@/lib/agent";
 import type { TeachingMethod } from "@/lib/persona";
 import { sourceLocation } from "@/lib/resources";
 import type { HistoryMessage } from "@/server/robot/reply-format";
@@ -90,7 +99,16 @@ function summarizeQuizzes(quizzes: QuizOption[]): string {
 export async function executeTool(
   tool: AgentToolName,
   input: Record<string, unknown>,
-  ctx: { scope: AgentScope; source: AgentDataSource; context: RunContext; evidence: RunEvidence; text: string; history: HistoryMessage[] },
+  ctx: {
+    scope: AgentScope;
+    source: AgentDataSource;
+    context: RunContext;
+    evidence: RunEvidence;
+    text: string;
+    history: HistoryMessage[];
+    plan: SessionPlan | null;
+    signal: PlanSignal;
+  },
 ): Promise<ToolOutcome> {
   switch (tool) {
     case "resources_search": {
@@ -118,15 +136,28 @@ export async function executeTool(
       return { summary: summarizeQuizzes(quizzes), forModel: { quizzes }, evidence: { quizzes } };
     }
     case "strategy_select": {
-      const recommendation = recommendStrategy(ctx.context.allowedStrategies, ctx.evidence, ctx.context.personaMethod);
+      // Phase 8B: the recommendation is the current step of the session plan (created on the
+      // first adapted message, then moved by the rule-based signal of each new message).
+      const { createPlan, adaptPlan, currentStrategy } = await import("./plan");
+      const allowed = ctx.context.allowedStrategies;
+      const planUpdate = ctx.plan
+        ? adaptPlan(ctx.plan, ctx.signal, allowed, ctx.evidence)
+        : { plan: createPlan(allowed, ctx.evidence, ctx.context.personaMethod), transition: "created" as const };
+      const base = recommendStrategy(allowed, ctx.evidence, ctx.context.personaMethod);
+      const strategy = currentStrategy(planUpdate.plan);
+      const rationale: DecisionRationale[] =
+        planUpdate.transition === "teacher_corrected" ? ["teacher_correction"] : strategy === base.strategy ? base.rationale : ["session_plan"];
+      const recommendation = { strategy, rationale };
       return {
-        summary: `öneri: ${AGENT_STRATEGY_LABELS[recommendation.strategy]}`,
+        summary: `öneri: ${AGENT_STRATEGY_LABELS[strategy]} (${PLAN_TRANSITION_LABELS[planUpdate.transition]})`,
         forModel: {
-          allowed: ctx.context.allowedStrategies.map((s) => ({ id: s, label: AGENT_STRATEGY_LABELS[s] })),
-          recommended: recommendation.strategy,
+          allowed: allowed.map((s) => ({ id: s, label: AGENT_STRATEGY_LABELS[s] })),
+          recommended: strategy,
           rationale: recommendation.rationale,
+          plan: planUpdate.plan.steps.map((s) => s.strategy),
+          current: planUpdate.plan.current,
         },
-        evidence: { recommendation },
+        evidence: { recommendation, planUpdate },
       };
     }
   }

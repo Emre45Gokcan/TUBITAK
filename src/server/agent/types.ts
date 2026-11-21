@@ -1,6 +1,6 @@
 // Shared types of the agent (pure). The orchestrator depends only on these interfaces, so the
 // same code runs against the database (production) and against synthetic data (tests, research).
-import type { AgentConfig, AgentStrategy, AgentToolName, DecisionRationale } from "@/lib/agent";
+import type { AgentConfig, AgentStrategy, AgentToolName, DecisionRationale, PlanSignal, PlanTransition, SessionPlan } from "@/lib/agent";
 import type { AnswerPolicy, TeachingMethod } from "@/lib/persona";
 import type { ResultRange } from "@/lib/assessment";
 import type { HistoryMessage, TokenUsage } from "@/server/robot/reply-format";
@@ -54,6 +54,8 @@ export type RunEvidence = {
   performance?: PerformanceResult[];
   quizzes?: QuizOption[];
   recommendation?: { strategy: AgentStrategy; rationale: DecisionRationale[] };
+  /** The session plan the strategy tool proposes (Phase 8B). */
+  planUpdate?: { plan: SessionPlan; transition: PlanTransition };
   /** From the student's message, by a fixed rule (not the model). */
   askedPractice: boolean;
 };
@@ -61,6 +63,9 @@ export type RunEvidence = {
 /** What the planner sees: the student's message (untrusted), the allowed tools and earlier results. */
 export type PlannerView = {
   text: string;
+  /** The session already has a plan (follow-up turn), and the rule-based signal of this message. */
+  hasPlan: boolean;
+  signal: PlanSignal;
   availableTools: AgentToolName[];
   allowedStrategies: AgentStrategy[];
   remainingSteps: number;

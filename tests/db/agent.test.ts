@@ -5,33 +5,26 @@ import { POST as talk } from "@/app/api/companion/talk/route";
 import { db } from "@/db";
 import {
   agentDecision,
-  assessmentRecord,
   assignment,
-  assignmentResource,
   auditEvent,
-  classroom,
   deletionRequest,
-  learningResource,
   learningSession,
-  resourceChunk,
   usageEvent,
 } from "@/db/schema";
-import { assessmentKey } from "@/lib/assessment";
-import { disableAssignmentAgentAction, saveAssignmentAgentAction, setClassroomAgentAction, updateAgentPolicyAction } from "@/server/actions/agent";
+import { disableAssignmentAgentAction, setClassroomAgentAction, updateAgentPolicyAction } from "@/server/actions/agent";
 import { completeDeletionRequestAction, createDeletionRequestAction, updateClassroomPrivacyAction } from "@/server/actions/privacy";
 import { dbAgentDataSource } from "@/server/agent/data-source";
 import { runAgent } from "@/server/agent/orchestrator";
 import { prepareAgentTurn } from "@/server/agent/run";
-import type { Planner, PlannerAction } from "@/server/agent/types";
 import { resolveAssignmentForTalk } from "@/server/assignments/resolve";
 import { resolveCompanionAccess } from "@/server/companion/access";
 import { runRetentionCleanup } from "@/server/privacy/retention";
 import { agentActiveFor, getAssignmentAgent } from "@/server/queries/agent";
 import { getTranscript } from "@/server/queries/privacy";
-import { chunkVector } from "@/server/resources/service";
 import { aiProviders } from "@/server/robot/providers";
 import type { CurrentUser } from "@/server/session";
-import { count, createClassroom, createPublishedPersona, createUser, daysAgo, enroll, talkRequest } from "./helpers";
+import { configure, enableAll, enablePlatform, form, scenario, scripted } from "./agent-helpers";
+import { count, daysAgo, talkRequest } from "./helpers";
 import { signInAs } from "./session-mock";
 
 afterEach(() => {
@@ -39,103 +32,6 @@ afterEach(() => {
   signInAs(null);
   for (const key of ["VERCEL", "WEB_ROBOT_ENABLED", "AGENTIC_ENABLED", "TRANSCRIPT_ACCESS_ENABLED"]) delete process.env[key];
 });
-
-const form = (values: Record<string, string | string[]>) => {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(values)) for (const v of [value].flat()) data.append(key, v);
-  return data;
-};
-
-const ALL_TOOLS = ["resources_search", "performance_summary", "quizzes_available"];
-
-async function addRecord(roomId: string, student: CurrentUser, score: number, title: string) {
-  await db.insert(assessmentRecord).values({
-    classroomId: roomId,
-    studentId: student.id,
-    title,
-    subject: "fizik",
-    topic: "Kırılma",
-    score,
-    maxScore: 100,
-    assessmentDate: "2026-11-02",
-    key: assessmentKey({ subject: "fizik", topic: "Kırılma", title, date: "2026-11-02" }),
-  });
-}
-
-/** A class with two students, results for both, linked teacher notes, and a published assignment. */
-async function scenario() {
-  const teacher = await createUser("teacher");
-  const otherTeacher = await createUser("teacher");
-  const admin = await createUser("admin");
-  const room = await createClassroom(teacher, { aiEnabled: true });
-  await db.update(classroom).set({ personalizationEnabled: true }).where(eq(classroom.id, room.id));
-  const otherRoom = await createClassroom(otherTeacher, { aiEnabled: true });
-  const a = await createUser("student");
-  const b = await createUser("student");
-  const outsider = await createUser("student");
-  await enroll(room.id, a);
-  await enroll(room.id, b);
-  await enroll(otherRoom.id, outsider);
-  const { versionIds } = await createPublishedPersona(teacher);
-  const [task] = await db
-    .insert(assignment)
-    .values({
-      classroomId: room.id,
-      createdById: teacher.id,
-      title: "Sentetik ödev: kırılma",
-      instructions: "Kırılma indisini açıkla.",
-      subject: "fizik",
-      topic: "Kırılma",
-      gradeLevel: 10,
-      learningObjective: "Kırılmayı açıklar.",
-      personaVersionId: versionIds[0],
-      policy: { hintLimit: null, answerPolicy: null, responseLength: null },
-      personalization: "topic",
-      sourcesMode: "prefer",
-      publishedAt: new Date(),
-    })
-    .returning();
-  // Results: A low, B high (B's must never reach A's turns).
-  await addRecord(room.id, a, 30, "A sınavı");
-  await addRecord(room.id, b, 95, "B sınavı");
-  // Teacher notes linked to the assignment.
-  const [resource] = await db
-    .insert(learningResource)
-    .values({ classroomId: room.id, ownerId: teacher.id, title: "Işık notları", kind: "txt", storageKey: "learning-resources/00000000-0000-4000-8000-000000000001.txt", byteSize: 10, contentHash: "0".repeat(64), chunkCount: 1, charCount: 80 })
-    .returning();
-  const content = "Kırılma indisi n = c / v ile hesaplanır. Işık yavaşlayınca kırılır.";
-  await db.insert(resourceChunk).values({ resourceId: resource.id, classroomId: room.id, ordinal: 0, page: null, heading: null, content, tsv: chunkVector(null, content) });
-  await db.insert(assignmentResource).values({ assignmentId: task.id, resourceId: resource.id, classroomId: room.id });
-  return { teacher, otherTeacher, admin, room, otherRoom, a, b, outsider, task };
-}
-
-async function enablePlatform(admin: CurrentUser, extra: Record<string, string> = {}) {
-  signInAs(admin);
-  return updateAgentPolicyAction({}, form({ enabled: "on", studentRunsPerDay: "40", classRunsPerDay: "400", ...extra }));
-}
-
-async function configure(teacher: CurrentUser, assignmentId: string, values: { tools?: string[]; strategies?: string[]; maxSteps?: string; enabled?: boolean } = {}) {
-  signInAs(teacher);
-  const [{ revision }] = await db.select({ revision: assignment.revision }).from(assignment).where(eq(assignment.id, assignmentId));
-  return saveAssignmentAgentAction(
-    assignmentId,
-    revision,
-    {},
-    form({
-      tool: values.tools ?? ALL_TOOLS,
-      strategy: values.strategies ?? ["concept_review", "scaffolded_hints", "source_guided", "socratic"],
-      maxSteps: values.maxSteps ?? "4",
-      ...(values.enabled === false ? {} : { enabled: "on" }),
-    }),
-  );
-}
-
-async function enableAll(s: Awaited<ReturnType<typeof scenario>>) {
-  expect((await enablePlatform(s.admin)).success).toBeTruthy();
-  signInAs(s.teacher);
-  expect((await setClassroomAgentAction({}, form({ classroomId: s.room.id, enabled: "true" }))).success).toBeTruthy();
-  expect((await configure(s.teacher, s.task.id)).success).toBeTruthy();
-}
 
 async function ask(who: CurrentUser, s: { room: { id: string }; task: { id: string } }, text = "Kırılma indisi nasıl hesaplanır, anlamadım.") {
   signInAs(who);
@@ -153,20 +49,6 @@ async function scopeFor(who: CurrentUser, s: { room: { id: string }; task: { id:
   const access = await resolveCompanionAccess(who, s.room.id, "assignment");
   const assigned = await resolveAssignmentForTalk(access, s.task.id);
   return { access, assigned };
-}
-
-/** Plays back fixed actions (a compromised or broken model). */
-function scripted(actions: (PlannerAction | (() => Promise<PlannerAction>))[]): Planner {
-  let i = 0;
-  return {
-    kind: "scripted",
-    model: null,
-    usage: () => ({ inputTokens: 0, outputTokens: 0, measured: false }),
-    async next() {
-      const action = actions[Math.min(i++, actions.length - 1)];
-      return typeof action === "function" ? action() : action;
-    },
-  };
 }
 
 describe("switches", () => {
@@ -227,9 +109,11 @@ describe("student turns", () => {
 
     const [decision] = await db.select().from(agentDecision);
     expect(decision).toMatchObject({ studentId: s.a.id, assignmentId: s.task.id, outcome: "adapted", strategy: "concept_review", planner: "mock" });
+    // Phase 8B: the first turn of a session also checks the teacher's quizzes once (for the plan).
     expect(decision.steps.map((x) => [x.tool, x.status])).toEqual([
       ["resources_search", "ok"],
       ["performance_summary", "ok"],
+      ["quizzes_available", "ok"],
       ["strategy_select", "ok"],
     ]);
     expect(JSON.stringify(decision)).not.toContain("anlamadım"); // no student text

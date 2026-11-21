@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/db";
 import {
   agentDecision,
+  agentDecisionReview,
   assessmentRecord,
   assignment,
   auditEvent,
@@ -20,6 +21,7 @@ import {
   studentImage,
   user,
 } from "@/db/schema";
+import { type ReviewVerdict, explainReview } from "@/lib/agent";
 import type { PersonaConfig } from "@/lib/persona";
 import { uuidSchema } from "@/lib/validation";
 import { defaultAssessmentRetentionDays } from "@/server/assessments/config";
@@ -85,11 +87,14 @@ export async function getTranscript(classroomId: string, sessionId: string) {
       personalization: personalizationDecision.context,
       agentExplanation: agentDecision.explanation,
       agentOutcome: agentDecision.outcome,
+      agentReviewVerdict: agentDecisionReview.verdict,
+      agentReviewStrategy: agentDecisionReview.correctedStrategy,
     })
     .from(learningMessage)
     .leftJoin(studentImage, eq(studentImage.messageId, learningMessage.id))
     .leftJoin(personalizationDecision, eq(personalizationDecision.messageId, learningMessage.id))
     .leftJoin(agentDecision, eq(agentDecision.messageId, learningMessage.id))
+    .leftJoin(agentDecisionReview, eq(agentDecisionReview.decisionId, agentDecision.id))
     .where(eq(learningMessage.sessionId, session.id))
     .orderBy(asc(learningMessage.createdAt))
     .limit(MAX_TRANSCRIPT_MESSAGES);
@@ -130,8 +135,9 @@ export async function getTranscript(classroomId: string, sessionId: string) {
         ? `${(session.personaConfig as PersonaConfig).character.name} · sürüm ${session.personaVersion}`
         : "Varsayılan robot",
     },
-    messages: messages.map((m) => ({
+    messages: messages.map(({ agentReviewVerdict, agentReviewStrategy, ...m }) => ({
       ...m,
+      agentReview: agentReviewVerdict ? explainReview({ verdict: agentReviewVerdict as ReviewVerdict, correctedStrategy: agentReviewStrategy }) : null,
       review: byMessage.get(m.id) ?? null,
       sources: sources.filter((s) => s.messageId === m.id),
     })),

@@ -263,6 +263,7 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
             content: learningMessage.content,
             emotion: learningMessage.emotion,
             inputMode: learningMessage.inputMode,
+            supportMode: learningMessage.supportMode,
             imageId: studentImage.id,
           })
           .from(learningMessage)
@@ -272,7 +273,8 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
           .limit(SHOWN_MESSAGES)
       )
         .reverse()
-        .map(({ imageId, ...m }) => ({ ...m, image: imageId ? { src: `/api/companion/images/${imageId}` } : null }))
+        // Students only learn *that* a reply was adapted (no strategy, plan or results).
+        .map(({ imageId, supportMode, ...m }) => ({ ...m, adapted: supportMode === "adaptive", image: imageId ? { src: `/api/companion/images/${imageId}` } : null }))
     : [];
   // Sources the shown replies cited (only cited ones; never files or URLs).
   const cited = messages.length

@@ -10,5 +10,6 @@ export * from "./privacy";
 export * from "./quizzes";
 export * from "./resources";
 export * from "./robots";
+export * from "./safeguarding";
 export * from "./security";
 export * from "./usage";

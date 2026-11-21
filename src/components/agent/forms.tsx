@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useId, useState } from "react";
 import { toast } from "sonner";
 import { FormAlert } from "@/components/forms/form-alert";
 import { NativeSelect } from "@/components/forms/native-select";
@@ -18,8 +18,16 @@ import {
   type AgentStrategy,
   type ConfigurableTool,
   DEFAULT_AGENT_CONFIG,
+  REVIEW_VERDICT_LABELS,
+  type ReviewVerdict,
 } from "@/lib/agent";
-import { saveAssignmentAgentAction, updateAgentPolicyAction } from "@/server/actions/agent";
+import {
+  draftAgentRecommendationsAction,
+  resolveAgentRecommendationAction,
+  reviewAgentDecisionAction,
+  saveAssignmentAgentAction,
+  updateAgentPolicyAction,
+} from "@/server/actions/agent";
 
 type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
@@ -58,6 +66,34 @@ export function AgentPolicyForm({ policy }: { policy: AgentPolicy }) {
           </div>
         ))}
       </div>
+      <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className="mb-1 text-sm font-medium">Tek bir ajan kararı için sınırlar (aşılırsa sabit persona yanıt verir)</legend>
+        <div className="grid gap-1.5">
+          <Label htmlFor={`${id}-maxRunTokens`}>Karar başına en fazla planlama tokenı</Label>
+          <input
+            id={`${id}-maxRunTokens`}
+            name="maxRunTokens"
+            type="number"
+            min={AGENT_POLICY_BOUNDS.maxRunTokens.min}
+            max={AGENT_POLICY_BOUNDS.maxRunTokens.max}
+            defaultValue={policy.maxRunTokens}
+            className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={`${id}-maxRunCostUsd`}>Karar başına en fazla tahmini maliyet (USD)</Label>
+          <input
+            id={`${id}-maxRunCostUsd`}
+            name="maxRunCostUsd"
+            type="number"
+            step="0.001"
+            min={AGENT_POLICY_BOUNDS.maxRunCostUsd.min}
+            max={AGENT_POLICY_BOUNDS.maxRunCostUsd.max}
+            defaultValue={policy.maxRunCostUsd}
+            className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+          />
+        </div>
+      </fieldset>
       <div>
         <SubmitButton>Kaydet</SubmitButton>
       </div>
@@ -129,6 +165,103 @@ export function AssignmentAgentForm({
       <div>
         <SubmitButton>Ajan ayarlarını kaydet</SubmitButton>
       </div>
+    </form>
+  );
+}
+
+/**
+ * Teacher: review one decision. Approve, reject (stops the agent in that session) or correct (sets
+ * that session's next support). Affects only that session; settings and global rules stay as they are.
+ */
+export function DecisionReviewForm({
+  decisionId,
+  current,
+  strategies,
+}: {
+  decisionId: string;
+  current: { verdict: ReviewVerdict; correctedStrategy: string | null; note: string | null } | null;
+  strategies: AgentStrategy[];
+}) {
+  const [state, formAction] = useToastAction(reviewAgentDecisionAction);
+  const [verdict, setVerdict] = useState<ReviewVerdict>(current?.verdict ?? "approved");
+  const id = useId();
+  return (
+    <form action={formAction} className="grid gap-2 rounded-md border p-2" data-testid="decision-review-form">
+      <FormAlert state={state} />
+      <input type="hidden" name="decisionId" value={decisionId} />
+      <fieldset className="flex flex-wrap gap-3 text-xs">
+        <legend className="sr-only">Değerlendirme</legend>
+        {(["approved", "rejected", "corrected"] as const).map((v) => (
+          <label key={v} className="flex items-center gap-1">
+            <input type="radio" name="verdict" value={v} checked={verdict === v} onChange={() => setVerdict(v)} />
+            {v === "approved" ? "Onayla" : v === "rejected" ? "Reddet (bu oturumda ajanı durdur)" : "Düzelt"}
+          </label>
+        ))}
+      </fieldset>
+      {verdict === "corrected" && (
+        <div className="grid gap-1 sm:max-w-xs">
+          <Label htmlFor={`${id}-strategy`} className="text-xs">
+            Bu oturumda sıradaki destek
+          </Label>
+          <NativeSelect id={`${id}-strategy`} name="strategy" defaultValue={current?.correctedStrategy ?? strategies[0]}>
+            {strategies.map((s) => (
+              <option key={s} value={s}>
+                {AGENT_STRATEGY_LABELS[s]}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
+      <div className="grid gap-1">
+        <Label htmlFor={`${id}-note`} className="text-xs">
+          Not (isteğe bağlı, yalnızca sizin için; denetim kaydına yazılmaz)
+        </Label>
+        <textarea
+          id={`${id}-note`}
+          name="note"
+          maxLength={500}
+          rows={2}
+          defaultValue={current?.note ?? ""}
+          className="rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm"
+        />
+      </div>
+      <div className="flex items-center gap-2">
+        <SubmitButton size="sm">Değerlendirmeyi kaydet</SubmitButton>
+        {current && <span className="text-xs text-muted-foreground">Şu an: {REVIEW_VERDICT_LABELS[current.verdict]}</span>}
+      </div>
+    </form>
+  );
+}
+
+/** Teacher: ask for draft recommendations (counts only; nothing changes automatically). */
+export function DraftRecommendationsForm({ assignmentId }: { assignmentId: string }) {
+  const [state, formAction] = useToastAction(draftAgentRecommendationsAction);
+  return (
+    <form action={formAction} className="grid gap-2">
+      <FormAlert state={state} />
+      <input type="hidden" name="assignmentId" value={assignmentId} />
+      <div>
+        <SubmitButton size="sm" variant="outline">
+          Taslak öneri hazırla
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+/** Teacher: mark a draft recommendation as read, or dismiss it. */
+export function ResolveRecommendationForm({ recommendationId }: { recommendationId: string }) {
+  const [state, formAction] = useToastAction(resolveAgentRecommendationAction);
+  return (
+    <form action={formAction} className="flex flex-wrap items-center gap-2">
+      <FormAlert state={state} />
+      <input type="hidden" name="recommendationId" value={recommendationId} />
+      <SubmitButton size="sm" variant="outline" name="status" value="acknowledged">
+        Okudum
+      </SubmitButton>
+      <SubmitButton size="sm" variant="ghost" name="status" value="dismissed">
+        Kapat
+      </SubmitButton>
     </form>
   );
 }

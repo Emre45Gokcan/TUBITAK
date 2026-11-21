@@ -49,6 +49,8 @@ export type ChatMessage = {
   sources?: CitedSource[] | null;
   /** Teacher previews only: the agent's decision explanation for this reply. */
   agent?: { outcome: string; explanation: string } | null;
+  /** Students: the reply was adapted by the teacher-supervised agent (no details). */
+  adapted?: boolean;
 };
 
 type TalkResponse =
@@ -63,6 +65,7 @@ type TalkResponse =
       imageUrl?: string | null;
       sources?: CitedSource[] | null;
       agent?: { outcome: string; explanation: string } | null;
+      adapted?: boolean;
     }
   | { success: false; error: { code: string; message: string } };
 
@@ -229,7 +232,15 @@ export function CompanionChat({
     }
 
     const emotion = normalizeEmotion(body.emotion);
-    const reply: ChatMessage = { id: localId(), role: "assistant", content: body.text, emotion, sources: body.sources ?? null, agent: body.agent ?? null };
+    const reply: ChatMessage = {
+      id: localId(),
+      role: "assistant",
+      content: body.text,
+      emotion,
+      sources: body.sources ?? null,
+      agent: body.agent ?? null,
+      adapted: Boolean(body.adapted),
+    };
     const said: ChatMessage[] =
       body.transcript || image
         ? [{ id: localId(), role: "user", content: body.transcript, inputMode: input.kind, image: image ? { src: image.url } : null }]
@@ -532,6 +543,15 @@ export function CompanionChat({
               )}
               {m.content && <span className="whitespace-pre-line break-words">{m.content}</span>}
               {m.role === "assistant" && m.sources && <SourceList sources={m.sources} />}
+              {m.role === "assistant" && m.adapted && !m.agent && (
+                <span
+                  className="justify-self-start rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground"
+                  title="Öğretmeninin izin verdiği şekilde, bu oturumdaki mesajlarına göre uyarlanmış yardım. Bir not ya da değerlendirme değildir."
+                  data-testid="reply-adapted"
+                >
+                  Uyarlanmış yardım
+                </span>
+              )}
               {m.role === "assistant" && m.agent && (
                 <p className="border-t pt-1.5 text-xs text-muted-foreground" data-testid="preview-agent-decision">
                   Ajan kararı ({m.agent.outcome === "adapted" ? "uyarlandı" : "sabit persona"}): {m.agent.explanation}

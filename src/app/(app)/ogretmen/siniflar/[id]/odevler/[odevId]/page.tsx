@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { AssignmentStatusBadge } from "@/components/assignment-status";
 import { NativeSelect } from "@/components/forms/native-select";
-import { AssignmentAgentForm } from "@/components/agent/forms";
+import { AssignmentAgentForm, DecisionReviewForm, DraftRecommendationsForm, ResolveRecommendationForm } from "@/components/agent/forms";
 import { AssignmentSourcesForm } from "@/components/resources/forms";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -333,7 +333,10 @@ async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/s
             Ajan her mesajda, izin verdiğiniz salt okunur araçlarla nasıl yardım edileceğine karar verir ve bir öğretim
             stratejisi seçer; yanıtı yine bu ödevin personası, yardım kuralları ve platform kurallarıyla yazılır. Not
             değiştiremez, ödev ya da değerlendirme yayımlayamaz, değerlendirme gönderemez, öğrenci profilini değiştiremez.
-            Sınırlar: mesaj başına en fazla 4 araç adımı, 12 saniye, günlük bütçe. Bir sorun olursa sabit persona yanıt verir.
+            Her oturum için izin verdiğiniz stratejilerden kısa bir destek planı yapar (ör. önkoşul tekrarı → açıklama →
+            yönlendirici ipucu → mini değerlendirme önerisi) ve öğrencinin sonraki mesajına göre kurallarla uyarlar; bir yanıtı
+            öğrenildiğinin kanıtı saymaz, kalıcı seviye ya da etiket tutmaz. Sınırlar: mesaj başına en fazla 4 araç adımı, 12
+            saniye, karar başına token ve maliyet sınırı, günlük bütçe. Bir sorun olursa sabit persona yanıt verir.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 text-sm">
@@ -374,19 +377,53 @@ async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/s
             ) : (
               <ol className="grid gap-2" data-testid="agent-decisions">
                 {agent.decisions.map((d) => (
-                  <li key={d.id} className="grid gap-0.5 rounded-lg border p-2">
+                  <li key={d.id} className="grid gap-1 rounded-lg border p-2" data-testid="agent-decision">
                     <span className="text-xs text-muted-foreground">
                       {formatDateTime(d.createdAt)} · {d.studentName} · {d.outcome === "adapted" ? "uyarlandı" : "sabit persona"}
                     </span>
                     <span>{d.explanation}</span>
+                    {d.reviewExplanation && (
+                      <span className="text-xs font-medium" data-testid="agent-decision-review">
+                        {d.reviewExplanation}
+                      </span>
+                    )}
+                    <details className="text-xs">
+                      <summary className="cursor-pointer text-muted-foreground">{d.review ? "Değerlendirmeyi değiştir" : "Değerlendir"}</summary>
+                      <div className="mt-2">
+                        <DecisionReviewForm decisionId={d.id} current={d.review} strategies={agent.correctionStrategies} />
+                      </div>
+                    </details>
                   </li>
                 ))}
               </ol>
             )}
             <p className="text-xs text-muted-foreground">
               Kararlar yalnızca kodlar, sayılar ve sunucu özetlerinden oluşur (öğrencinin mesajı yazılmaz); konuşmayla birlikte
-              saklama süresi dolunca ya da silme talebiyle silinir.
+              saklama süresi dolunca ya da silme talebiyle silinir. Değerlendirmeniz yalnızca o oturumu etkiler: reddetmek
+              ajanı o oturumda durdurur, düzeltmek o oturumdaki sıradaki desteği belirler. Ayarlarınız, genel kurallar ve
+              modeller değişmez; hiçbir şey geri bildirimle yeniden eğitilmez.
             </p>
+          </div>
+          <div className="grid gap-2" data-testid="agent-recommendations">
+            <h3 className="font-medium">Taslak öneriler</h3>
+            <p className="text-xs text-muted-foreground">
+              Son 30 günün karar sayılarından, en az 5 öğrencilik gruplar için hazırlanır (isim ve bireysel sonuç yok). Ajan
+              ödevleri, notları ya da sonuçları hiçbir zaman değiştirmez; öneriler yalnızca sizin okumanız içindir.
+            </p>
+            {agent.recommendations.length > 0 && (
+              <ul className="grid gap-2">
+                {agent.recommendations.map((r) => (
+                  <li key={r.id} className="grid gap-1 rounded-lg border p-2" data-testid="agent-recommendation">
+                    <span className="text-xs text-muted-foreground">
+                      {formatDateTime(r.createdAt)} · {r.status === "draft" ? "taslak" : r.status === "acknowledged" ? "okundu" : "kapatıldı"}
+                    </span>
+                    <span>{r.text}</span>
+                    {r.status === "draft" && <ResolveRecommendationForm recommendationId={r.id} />}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <DraftRecommendationsForm assignmentId={a.id} />
           </div>
         </CardContent>
       </Card>

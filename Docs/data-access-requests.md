@@ -28,6 +28,8 @@ application as soon as possible and within 30 days at the latest, free of charge
 | AI score and feedback suggestions on written answers (`quiz_response.ai_score`, `ai_feedback`) | Provisional suggestions for the teacher, never a grade; showing them as results would present them as an assessment of the student |
 | Teacher scores and feedback not yet released (manual release mode) | The teacher controls when results are shared (pedagogical timing) |
 | Teacher reviews of robot replies (`response_review`) and notes | Teacher working notes about AI replies, not about the student |
+| Agent decision records, session plans and teachers' reviews of decisions (`agent_decision`, `agent_plan`, `agent_decision_review`) | Records of how the platform adapted help, for teacher supervision. They hold codes and server summaries (including result ranges), not the student's words, and are not an assessment of the student. Students only see *that* a reply was adapted |
+| Safeguarding records (`safeguarding_event`) | Exist only under the school's approved review procedure. They hold the category and the reviewer's outcome code; access follows the school's safeguarding procedure ([safeguarding.md](safeguarding.md)) |
 | Audit log entries that name the student as actor or target (`audit_event`) | Security records; hold ids and counts only |
 | Server logs | Operational; no content is logged by design |
 
@@ -49,7 +51,11 @@ process below.
    - mini assessments: `quiz_attempt` and `quiz_response` (including `ai_score`, `ai_feedback`,
      unreleased `teacher_score` and `teacher_feedback`), with the question text from `quiz_version`;
    - conversations and their related rows if asked: `learning_session`, `learning_message`,
-     `message_source`, `personalization_decision`, `student_image`, `response_review`;
+     `message_source`, `personalization_decision`, `student_image`, `response_review`, and the agent
+     records `agent_decision`, `agent_plan` and `agent_decision_review` (codes; reviewers' notes are
+     the teacher's and are included only if the school decides they fall within the request);
+   - `safeguarding_event` rows only together with the school's safeguarding lead, under the school's
+     procedure;
    - official results: `assessment_record`, `assessment_correction`;
    - `audit_event` rows where `actor_id` or `target_id` is the student's id (or ids of their records);
    - `usage_event` rows of the student.

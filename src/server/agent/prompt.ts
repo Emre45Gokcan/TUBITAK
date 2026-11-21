@@ -1,7 +1,7 @@
 // Prompts for the agent (pure, unit-tested): the planner's instructions and the adaptation block
 // the reply phase receives. The adaptation sits in the persona/assignment layer, below the
 // platform rules, and never relaxes the assignment's help policy.
-import { AGENT_STRATEGY_LABELS, type AgentDecision, type AgentStrategy } from "@/lib/agent";
+import { AGENT_STRATEGY_LABELS, type AgentDecision, type AgentStrategy, type SessionPlan } from "@/lib/agent";
 import { neutralizeTags } from "@/server/resources/text";
 import type { PerformanceResult, QuizOption, RunEvidence } from "./types";
 
@@ -27,6 +27,7 @@ const STRATEGY_INSTRUCTIONS: Record<AgentStrategy, string> = {
   worked_example:
     "Ödevdeki sorunun kendisini değil, benzer ama farklı bir örneği adım adım göster; sonra öğrenciden yöntemi kendi sorusuna uygulamasını iste.",
   concept_review: "Önce bu konunun dayandığı temel kavramı kısa ve basit bir dille hatırlat, bir kontrol sorusu sor; sonra öğrencinin sorusuna dön.",
+  explanation: "Kavramı kısa, açık ve yaşa uygun bir dille açıkla (ödevin cevabını değil, konuyu); sonunda anladığını kontrol eden bir soru sor.",
   source_guided: "Açıklamanı <kaynaklar> bloğundaki öğretmen kaynağına dayandır ve öğrenciyi o bölümü okumaya yönlendir.",
   self_check:
     "Uygunsa öğrenciye, öğretmeninin hazırladığı mini değerlendirmeyle kendini sınamasını öner. Değerlendirmeyi onun yerine yanıtlama, puan tahmini yapma, onun adına hiçbir şey gönderme.",
@@ -49,13 +50,19 @@ function quizLine(quizzes: QuizOption[]): string | null {
  * content: the chosen strategy's instruction, result ranges (as in results-based help) and a quiz
  * title. Never the model's free text.
  */
-export function adaptationPrompt(decision: Pick<AgentDecision, "strategy">, evidence: RunEvidence): string | null {
+export function adaptationPrompt(decision: Pick<AgentDecision, "strategy">, evidence: RunEvidence, plan: SessionPlan | null = null): string | null {
   if (!decision.strategy) return null;
   const lines = [
     "Uyarlama (öğretmenin denetimindeki ajanın bu mesaj için kararı; persona ve ödev kurallarının içinde kalır, platform kuralları her zaman önce gelir):",
     `Strateji: ${AGENT_STRATEGY_LABELS[decision.strategy]}. ${STRATEGY_INSTRUCTIONS[decision.strategy]}`,
     "Bu strateji ödevin yardım kurallarını ve cevap politikasını değiştirmez; çelişirse ödev kurallarına uy.",
   ];
+  if (plan && plan.steps.length > 1) {
+    lines.push(
+      `Bu oturum için kısa destek planı: ${plan.steps.map((s, i) => `${i + 1}) ${AGENT_STRATEGY_LABELS[s.strategy]}${i === plan.current ? " (şu an)" : ""}`).join(" → ")}.`,
+      "Plan öğrencinin sonraki yanıtlarına göre değişebilir. Bir yanıtı tek başına konunun öğrenildiğinin kanıtı sayma; öğrenciye “öğrendin/öğrenemedin” gibi yargılar söyleme ve planı anlatma, yalnızca bu adımın desteğini ver.",
+    );
+  }
   if (evidence.performance?.length) {
     lines.push(
       "Öğretmen onaylı öğrenme bağlamı (yalnızca bu öğrencinin bu konudaki sonuçları, aralık olarak):",

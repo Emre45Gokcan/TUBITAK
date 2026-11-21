@@ -1,7 +1,7 @@
 // Web robot conversations (students, signed in with Better Auth). Kept apart from the physical
 // robot's tables: a device token never reads or writes these rows.
 import { relations, sql } from "drizzle-orm";
-import { check, customType, index, integer, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, customType, index, integer, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { assignment } from "./assignments";
 import { user } from "./auth";
 import { classroom } from "./classes";
@@ -64,6 +64,12 @@ export const learningMessage = pgTable(
     emotion: robotEmotion("emotion"),
     /** How a user message was entered; null for replies. */
     inputMode: learningInputMode("input_mode"),
+    /**
+     * Replies only (Phase 8B), for research analysis: "fixed" (fixed persona, no agent), "adaptive"
+     * (the agent adapted it), "fallback" (the agent ran but the fixed persona answered) or
+     * "safeguard" (the fixed safe reply). Null for older rows and user messages.
+     */
+    supportMode: varchar("support_mode", { length: 16 }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("learning_message_session_created_idx").on(table.sessionId, table.createdAt)],

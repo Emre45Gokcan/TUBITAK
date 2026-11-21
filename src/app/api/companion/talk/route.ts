@@ -11,6 +11,7 @@ import { withPersonalization } from "@/server/personalization/context";
 import { resolvePersonalization } from "@/server/personalization/resolve";
 import { resolvePreviewPersona } from "@/server/personas/resolve";
 import { prepareAgentTurn } from "@/server/agent/run";
+import { getSafeguardingSettings, safeguardFor } from "@/server/safeguarding/config";
 import { resourcesEnabled } from "@/server/resources/storage";
 import { withSourcesMode } from "@/server/robot/sources";
 import { scheduleRetentionCleanup } from "@/server/privacy/retention";
@@ -133,6 +134,9 @@ export async function POST(request: Request) {
     // Teacher-supervised agent (Phase 8A): only when the platform, class and assignment switches are
     // on and the teacher configured it; otherwise null and the turn is the usual fixed-persona one.
     const agent = assigned ? await prepareAgentTurn(access, assigned) : null;
+    // Safeguarding (Phase 8B): risky messages get a fixed safe reply (no AI, no agent). A record is
+    // kept only for students and only under the school's approved review procedure.
+    const safeguarding = await getSafeguardingSettings();
 
     // Recorded before the AI is called; a student turn over the class's daily budget stops here.
     const usageId = await reserveUsage(access, {
@@ -157,6 +161,8 @@ export async function POST(request: Request) {
           personalization,
           sources: assigned && sourcesMode ? { assignmentId: assigned.id, classroomId: assigned.classroomId } : null,
           agent,
+          safeguard: safeguardFor(safeguarding),
+          recordSafeguarding: access.purpose === "student" && safeguarding.review.enabled,
         },
         config,
       );
@@ -186,6 +192,8 @@ export async function POST(request: Request) {
       // The agent's decision and its teacher-readable explanation: previews only (it can mention
       // result ranges, which students are never shown).
       agent: access.purpose === "preview" ? result.agent : null,
+      // Students only learn *that* a reply was adapted (no strategy, plan or result details).
+      adapted: result.supportMode === "adaptive",
     });
   } catch (error) {
     return robotErrorResponse(error);

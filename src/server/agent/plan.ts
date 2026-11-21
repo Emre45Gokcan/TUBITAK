@@ -8,7 +8,7 @@
 import { AGENT_STRATEGIES, type AgentStrategy, PLAN_LIMITS, type PlanStep, type PlanSignal, type PlanTransition, type SessionPlan } from "@/lib/agent";
 import type { TeachingMethod } from "@/lib/persona";
 import { foldTurkish } from "@/server/resources/text";
-import { recommendStrategy } from "./tools";
+import { recommendStrategy } from "./recommend";
 import type { RunEvidence } from "./types";
 
 const PRACTICE = /\b(quiz|test)|kendimi (dene|sina|olc)|alistirma|deneme sinavi|degerlendirme|soru coz|pratik/;

@@ -13,3 +13,4 @@ export * from "./robots";
 export * from "./safeguarding";
 export * from "./security";
 export * from "./usage";
+export * from "./research";

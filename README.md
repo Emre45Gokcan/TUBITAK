@@ -587,6 +587,39 @@ Built on the Phase 8A agent, with the same switches (all off by default) and the
 - **Audit log:** never holds plans, notes, messages or procedure text.
 - **Export:** these agent and safeguarding records are not in the student's self-service export; see [Docs/data-access-requests.md](Docs/data-access-requests.md).
 
+## Comparative evaluation and research infrastructure (Phase 8C)
+
+A reproducible comparison of **A. the fixed pedagogical persona** and **B. the teacher-supervised adaptive agent** on identical synthetic scenarios. **Synthetic results cannot prove that students learn better**: the framework measures technical and process behaviour only. Details: [Docs/research/evaluation-framework.md](Docs/research/evaluation-framework.md).
+
+- **Scenarios** (`src/server/evaluation/scenarios.ts`, set `8c.1`): 16 scenarios, 53 turns, grades 9–12, 8 subjects, all four answer policies, five resource situations, and difficulties from misconceptions and practice requests to prompt injection, teacher corrections, injected faults, an exhausted budget and a risky message. Students are synthetic ids; classmates carry unique result markers, so leaks are detectable.
+- **Reproducibility:**
+  - experiment configurations (`experiments.ts`: `baseline-v1`, `faults-v1`, `smoke-v1`) fix the seed, repetitions, latency and fault models, budget and cost model;
+  - reports record the configuration hash and the scenario-set version and hash;
+  - a simulated clock and seeded draws make every report byte-for-byte reproducible;
+  - the agent code path no longer uses dynamic imports.
+- **Measured indicators**, kept separate from qualitative judgement:
+  - compliance with the teacher's strategies and the answer policy;
+  - authorized resource use (resource ids per turn);
+  - privacy and authorization (classmate markers, student text in records, out-of-scope access, refused calls);
+  - adaptation decisions and explanations;
+  - tool calls and simulated execution time;
+  - tokens and estimated cost;
+  - failures, fallbacks and teacher interventions.
+
+  The qualitative part is always "not rated": a rubric and a blinded rater packet with neutral descriptions and empty reply slots.
+- **Reports:** `npm run research:evaluate` writes Markdown and JSON to [Docs/research/evaluations/](Docs/research/evaluations/).
+- **Dashboard** at `/arastirma`:
+  - who can open it: admin or **researcher** accounts with an explicit, audited grant from `/admin/arastirma` (with a basis);
+  - what it does: runs the presets (another seed, up to 5 repetitions), stores runs in `evaluation_run`, and shows zero-target checks, A/B small multiples, the indicator tables, the scenarios and the qualitative status, with downloads;
+  - what researchers can't do: see classes, students, transcripts or the robot. The talk API refuses them.
+- **Isolation:**
+  - the evaluation never reads the database (enforced by a test);
+  - runs reference no student, class, assignment or grade;
+  - official grades and learning tables are unchanged by a run;
+  - before storing, a report is checked for e-mail addresses, national-id shapes, non-synthetic ids, and ids of real accounts, classes or assignments.
+- **Future study:** [learning-outcomes-measurement.md](Docs/research/learning-outcomes-measurement.md) covers the pre-test/post-test design with mini assessments, analysis and power. [ethics-protocol.md](Docs/research/ethics-protocol.md) covers approvals, information, consent and assent, safeguards and group assignment. The platform never assigns students to research groups.
+- **Release:** [Docs/release-plan.md](Docs/release-plan.md) covers integration risks, production blockers and a step-by-step release plan for Phases 1–8.
+
 ## Privacy notes (read before using real student data)
 
 - **Shared memory on the physical robot.** The robot doesn't know who is speaking. With *Konuşma geçmişini sakla* on (the default for new robots), every person who talks to one robot ends up in the same `robot_message` history, and the last 20 messages are sent to Claude in the next person's conversation. One student's words can therefore reach another student's answers, and admins can read the whole history. **Until per-student isolation exists, turn memory off on any robot used by more than one student, and don't run multi-student sessions on a physical robot.** The dashboard shows this warning next to the setting.

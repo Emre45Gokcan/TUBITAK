@@ -19,7 +19,7 @@ import {
 } from "@/lib/agent";
 import { estimateTurnCost } from "@/lib/usage";
 import type { HistoryMessage } from "@/server/robot/reply-format";
-import { classifySignal } from "./plan";
+import { adaptPlan, classifySignal, createPlan } from "./plan";
 import { TOOL_INPUTS, executeTool } from "./tools";
 import type { AgentDataSource, AgentScope, Planner, PlannerView, RunContext, RunEvidence } from "./types";
 
@@ -39,7 +39,12 @@ export type RunBudget = { maxTokens: number; maxCostUsd: number; model: string }
 /** Fixed rule (not the model): the student asks to practise or test themselves. */
 const PRACTICE = /\b(quiz|test)|kendimi (dene|sına|ölç)|alıştırma|deneme sınavı|değerlendirme|soru çöz|pratik/i;
 
-class Timeout extends Error {}
+/**
+ * A step or run that ran out of time. Exported so a simulated environment (the evaluation's
+ * deterministic clock) can report a timeout without waiting for a real timer.
+ */
+export class AgentTimeout extends Error {}
+const Timeout = AgentTimeout;
 
 function withTimeout<T>(promise: Promise<T>, ms: number, controller?: AbortController): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
@@ -156,7 +161,6 @@ export async function runAgent(input: {
       if (!context.allowedStrategies.includes(proposed)) return fallback("invalid_decision");
       // The session plan always agrees with the decision: the strategy tool's proposal, or (if it
       // wasn't consulted) the existing plan, with the current step set to the chosen strategy.
-      const { createPlan, adaptPlan } = await import("./plan");
       const update =
         evidence.planUpdate ??
         (existingPlan ? adaptPlan(existingPlan, signal, context.allowedStrategies, evidence) : { plan: createPlan(context.allowedStrategies, evidence, context.personaMethod), transition: "created" as const });

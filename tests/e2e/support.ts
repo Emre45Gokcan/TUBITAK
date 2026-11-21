@@ -12,7 +12,7 @@ export const E2E_PASSWORD = "e2e-sentetik-sifre-2026";
 
 type Person = { id: string; email: string; name: string };
 export type Fixture = {
-  users: Record<"teacher" | "otherTeacher" | "studentA" | "studentB" | "outsider" | "admin", Person>;
+  users: Record<"teacher" | "otherTeacher" | "studentA" | "studentB" | "outsider" | "admin" | "researcher", Person>;
   classrooms: Record<"math" | "physics" | "otherClass", string>;
   robot: { deviceId: string; token: string };
   /** Teacher's published persona (version 1) seeded for the assignment tests. */

@@ -22,12 +22,16 @@ function linksFor(user: CurrentUser): NavItem[] {
         { href: "/admin/kullanim", label: "Kullanım" },
         { href: "/admin/ajan", label: "Ajan" },
         { href: "/admin/guvenlik", label: "Güvenlik" },
+        { href: "/admin/arastirma", label: "Araştırma" },
       ];
     case "teacher":
       return [
         { href: "/ogretmen", label: "Sınıflarım", except: ["/ogretmen/personalar"] },
         { href: "/ogretmen/personalar", label: "Personalar" },
       ];
+    case "researcher":
+      // Synthetic evaluations only (and only with an admin's explicit grant).
+      return [{ href: "/arastirma", label: "Değerlendirme" }];
     case "student":
       return [
         { href: "/ogrenci", label: "Sınıflarım", except: ["/ogrenci/robot", "/ogrenci/verilerim"] },

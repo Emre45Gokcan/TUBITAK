@@ -13,6 +13,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   student: "Öğrenci",
   teacher: "Öğretmen",
   admin: "Yönetici",
+  researcher: "Araştırmacı",
 };
 
 export const STATUS_LABELS: Record<UserStatus, string> = {

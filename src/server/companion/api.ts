@@ -30,5 +30,7 @@ export async function requireApiUser(request: Request): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) throw new RobotApiError(401, "UNAUTHORIZED", "Oturumunuz kapanmış. Lütfen yeniden giriş yapın.");
   if (user.status !== "active") throw new RobotApiError(403, "FORBIDDEN", "Hesabınız etkin değil.");
+  // Researcher accounts see synthetic evaluations only: no robot, no classes, no AI calls.
+  if (user.role === "researcher") throw new RobotApiError(403, "FORBIDDEN", "Araştırmacı hesapları web robotunu kullanamaz.");
   return user;
 }

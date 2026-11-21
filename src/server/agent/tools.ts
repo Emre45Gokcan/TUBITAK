@@ -4,7 +4,6 @@
 import { z } from "zod";
 import {
   AGENT_STRATEGY_LABELS,
-  type AgentStrategy,
   type AgentToolName,
   type DecisionRationale,
   PLAN_TRANSITION_LABELS,
@@ -12,10 +11,13 @@ import {
   type SessionPlan,
   TOOL_REASONS,
 } from "@/lib/agent";
-import type { TeachingMethod } from "@/lib/persona";
 import { sourceLocation } from "@/lib/resources";
 import type { HistoryMessage } from "@/server/robot/reply-format";
+import { adaptPlan, createPlan, currentStrategy } from "./plan";
+import { recommendStrategy } from "./recommend";
 import type { AgentDataSource, AgentScope, PerformanceResult, QuizOption, RunContext, RunEvidence } from "./types";
+
+export { recommendStrategy } from "./recommend";
 
 export const TOOL_INPUTS = {
   resources_search: z
@@ -37,42 +39,6 @@ export const TOOL_MODEL_DESCRIPTIONS: Record<AgentToolName, string> = {
   quizzes_available: "Sınıfın yayımlanmış mini değerlendirmelerini ve öğrencinin kalan deneme hakkını listeler. Hiçbir şey göndermez.",
   strategy_select: "Öğretmenin izin verdiği stratejileri ve toplanan kanıta göre kurala dayalı öneriyi döndürür.",
 };
-
-const LOW_RANGES = new Set(["%0-39", "%40-59"]);
-
-const METHOD_STRATEGY: Record<TeachingMethod, AgentStrategy> = {
-  socratic: "socratic",
-  step_by_step: "scaffolded_hints",
-  error_analysis: "scaffolded_hints",
-  scientific_inquiry: "socratic",
-  exam_strategy: "self_check",
-  argumentation: "socratic",
-};
-
-/**
- * The rule-based recommendation (deterministic): low recent results → concept review (or
- * scaffolded hints); a request to practise with a quiz available → self-check; matching teacher
- * sources → source-guided; otherwise the persona's method, otherwise the first allowed strategy.
- */
-export function recommendStrategy(allowed: AgentStrategy[], evidence: RunEvidence, personaMethod: TeachingMethod): { strategy: AgentStrategy; rationale: DecisionRationale[] } {
-  const pick = (candidates: AgentStrategy[]) => candidates.find((c) => allowed.includes(c));
-  const latest = evidence.performance?.[0];
-  if (latest && LOW_RANGES.has(latest.range)) {
-    const strategy = pick(["concept_review", "scaffolded_hints"]);
-    if (strategy) return { strategy, rationale: ["low_recent_results"] };
-  }
-  if (evidence.askedPractice && evidence.quizzes?.some((q) => q.attemptsLeft === null || q.attemptsLeft > 0)) {
-    const strategy = pick(["self_check"]);
-    if (strategy) return { strategy, rationale: ["student_asked_practice"] };
-  }
-  if (evidence.sources?.length) {
-    const strategy = pick(["source_guided"]);
-    if (strategy) return { strategy, rationale: ["sources_available"] };
-  }
-  const byMethod = pick([METHOD_STRATEGY[personaMethod]]);
-  if (byMethod) return { strategy: byMethod, rationale: ["persona_method"] };
-  return { strategy: allowed[0], rationale: ["no_evidence_default"] };
-}
 
 export type ToolOutcome = { summary: string; forModel: unknown; evidence: Partial<RunEvidence> };
 
@@ -138,7 +104,6 @@ export async function executeTool(
     case "strategy_select": {
       // Phase 8B: the recommendation is the current step of the session plan (created on the
       // first adapted message, then moved by the rule-based signal of each new message).
-      const { createPlan, adaptPlan, currentStrategy } = await import("./plan");
       const allowed = ctx.context.allowedStrategies;
       const planUpdate = ctx.plan
         ? adaptPlan(ctx.plan, ctx.signal, allowed, ctx.evidence)

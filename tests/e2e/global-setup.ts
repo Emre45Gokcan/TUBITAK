@@ -40,7 +40,7 @@ export default async function globalSetup() {
     rmSync(E2E_RESOURCE_DIR, { recursive: true, force: true });
 
     const password = await hashPassword(E2E_PASSWORD);
-    async function account(key: string, name: string, role: "student" | "teacher" | "admin") {
+    async function account(key: string, name: string, role: "student" | "teacher" | "admin" | "researcher") {
       const id = randomUUID();
       const email = `e2e-${key}@example.com`;
       await db.insert(schema.user).values({ id, name, email, emailVerified: true, role, status: "active" });
@@ -54,6 +54,8 @@ export default async function globalSetup() {
     const studentB = await account("ogrenci-b", "Sentetik Öğrenci B", "student");
     const outsider = await account("ogrenci-c", "Sentetik Öğrenci C", "student");
     const admin = await account("yonetici", "Sentetik Yönetici", "admin");
+    // Phase 8C: a researcher account (no grant yet; the evaluation spec has the admin grant it).
+    const researcher = await account("arastirmaci", "Sentetik Araştırmacı", "researcher");
 
     const [math, physics, otherClass] = await db
       .insert(schema.classroom)
@@ -88,7 +90,7 @@ export default async function globalSetup() {
       .returning({ id: schema.personaVersion.id });
 
     const fixture: Fixture = {
-      users: { teacher, otherTeacher, studentA, studentB, outsider, admin },
+      users: { teacher, otherTeacher, studentA, studentB, outsider, admin, researcher },
       classrooms: { math: math.id, physics: physics.id, otherClass: otherClass.id },
       robot: { deviceId, token },
       assignmentPersona: { id: assignmentPersona.id, versionId: assignmentVersion.id, name: config.character.name },

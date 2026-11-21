@@ -12,3 +12,12 @@ test("sayfalar ve API yanıtları güvenlik başlıklarını taşır", async ({ 
     expect(headers["permissions-policy"], path).toContain("microphone=(self)");
   }
 });
+
+// Phase 9B: signed-out visitors are sent to sign-in before any protected page renders.
+test("oturum açmamış ziyaretçi korumalı sayfalardan giriş sayfasına yönlendirilir", async ({ request }) => {
+  for (const path of ["/panel", "/admin", "/ogretmen", "/ogrenci", "/arastirma"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(307);
+    expect(response.headers().location, path).toMatch(/\/giris$/);
+  }
+});

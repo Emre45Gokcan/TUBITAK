@@ -22,5 +22,6 @@ export const config = {
     "/admin/:path*",
     "/ogretmen/:path*",
     "/ogrenci/:path*",
+    "/arastirma/:path*",
   ],
 };

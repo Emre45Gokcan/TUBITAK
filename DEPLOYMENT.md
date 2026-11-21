@@ -1,5 +1,7 @@
 # Deployment guide: GitHub → Vercel → Neon
 
+> **Deploying Phases 1–8C to the existing production project?** Follow [Docs/deployment-checklist.md](Docs/deployment-checklist.md): backup, migration check, migrations, deploy, smoke tests, rollback.
+
 This guide takes the project from your Mac to a live HTTPS website that the robot can talk to. Do the steps in order. It takes about 45 minutes the first time.
 
 **What you will have at the end**

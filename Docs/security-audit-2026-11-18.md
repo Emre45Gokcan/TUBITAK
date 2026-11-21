@@ -42,3 +42,22 @@ The classification below follows what the deployed server actually loads.
 2. **Production fix:** in a dedicated change, apply the non-breaking production updates (`@vercel/functions`, `@vercel/blob`), then run the full test suite.
 3. **Tooling fixes:** separately, update `shadcn`/`@shadcn/registry` and `typescript-eslint`, or move `shadcn` to `devDependencies`.
 4. **Re-run before any deployment:** run `npm audit --omit=dev` and re-check the server-reachable set.
+
+## Re-audit before release (Phase 9A, 2026-11-21)
+
+`npm audit --omit=dev` on `integration/phases-1-8` reports 20 findings (9 high, 11 moderate, 0 critical). None is reachable from user input in the deployed app:
+
+- **The app's own `zod` is 4.6.7.** The memory-exhaustion advisory affects versions below 4.6.6. The vulnerable copy (4.1.11) sits only under `@vercel/blob` → `@vercel/oidc@3` → `@vercel/cli-config`, which parses the local Vercel CLI configuration, not requests.
+- **`undici`:** the advisory covers 7.0–7.30.0, which is the `shadcn` CLI's copy. The runtime copy under `@vercel/blob` is 6.29.1 and is not affected.
+- **`shadcn` and `drizzle-kit`:** their chains (hono, body-parser, qs, systeminformation, fast-uri, minimatch, ts-morph, old esbuild) are CLIs that nothing in `src/` imports. They are not part of the deployed bundle.
+
+**Applied:** `@vercel/functions` 3.9.11 → 3.11.3, an in-range minor update. The app uses it only for `attachDatabasePool`; its `@vercel/oidc` is now 4.0.9, which is fixed.
+
+**Not applied:**
+- `@vercel/blob`: every available 2.x still requires `@vercel/oidc` ^3.6.1, all vulnerable, so an update would not remove the finding. npm's "fix" is a downgrade.
+- The blanket `npm audit fix`: it also churns the lint tooling and the `shadcn` CLI with no runtime benefit.
+
+**Other release checks (Phase 9A):**
+- **Authentication:** every API route handler (15) and every exported server action (86) starts with an authentication or authorization guard (scripted check).
+- **Secrets:** no tracked secrets or `.env` files.
+- **Security headers added** (`src/lib/security-headers.ts`): `X-Frame-Options: DENY` and `frame-ancestors 'none'`, `nosniff`, `strict-origin-when-cross-origin`, HSTS, and a Permissions-Policy allowing only the microphone to the app itself.

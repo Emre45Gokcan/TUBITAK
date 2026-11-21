@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classroomSchema, joinCodeSchema, signInSchema, signUpSchema } from "./validation";
+import { classroomSchema, companionTalkSchema, joinCodeSchema, signInSchema, signUpSchema } from "./validation";
 
 const validSignUp = {
   name: "Ayşe Yılmaz",
@@ -59,5 +59,43 @@ describe("joinCodeSchema", () => {
   it("normalizes before validating", () => {
     expect(joinCodeSchema.parse({ code: "abc-2def" }).code).toBe("ABC2DEF");
     expect(joinCodeSchema.safeParse({ code: "ABC" }).success).toBe(false);
+  });
+});
+
+describe("companionTalkSchema", () => {
+  const classroomId = "4b6f2a2e-8c1d-4f8e-9a51-1f0c2b3d4e5f";
+
+  it("parses a text turn; spoken replies are off unless asked for", () => {
+    expect(companionTalkSchema.parse({ classroomId, text: " Merhaba " })).toEqual({
+      classroomId,
+      sessionId: undefined,
+      text: "Merhaba",
+      speak: false,
+      history: [],
+    });
+    expect(companionTalkSchema.parse({ classroomId, text: "x", speak: "1" }).speak).toBe(true);
+  });
+
+  it("treats an empty session id as a new conversation", () => {
+    expect(companionTalkSchema.parse({ classroomId, sessionId: "" }).sessionId).toBeUndefined();
+    expect(companionTalkSchema.safeParse({ classroomId, sessionId: "abc" }).success).toBe(false);
+  });
+
+  it("limits message length and rejects bad ids", () => {
+    expect(companionTalkSchema.safeParse({ classroomId, text: "a".repeat(1001) }).success).toBe(false);
+    expect(companionTalkSchema.safeParse({ classroomId: "1; drop table", text: "x" }).success).toBe(false);
+  });
+
+  it("validates the preview history", () => {
+    const history = JSON.stringify([{ role: "user", content: "q" }, { role: "assistant", content: "a" }]);
+    expect(companionTalkSchema.parse({ classroomId, history }).history).toHaveLength(2);
+    expect(companionTalkSchema.safeParse({ classroomId, history: "{not json" }).success).toBe(false);
+    expect(companionTalkSchema.safeParse({ classroomId, history: JSON.stringify([{ role: "system", content: "x" }]) }).success).toBe(false);
+  });
+
+  it("has no field for a user id: identity comes from the session", () => {
+    const parsed = companionTalkSchema.parse({ classroomId, text: "x", studentId: "someone-else", userId: "x" });
+    expect(parsed).not.toHaveProperty("studentId");
+    expect(parsed).not.toHaveProperty("userId");
   });
 });

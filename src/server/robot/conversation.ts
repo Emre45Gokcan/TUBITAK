@@ -7,6 +7,7 @@ import {
   type Reply,
   type ReplyInput,
   buildReplyRequest,
+  estimateTokens,
   interpretReply,
   replyEmotions,
   replySchema,
@@ -28,13 +29,30 @@ export async function generateReply(input: ReplyInput): Promise<Reply> {
 
   if (aiMockEnabled()) {
     const turn = input.history.filter((m) => m.role === "user").length + 1;
+    const seen = input.image
+      ? " Gönderdiğin görseli de aldım; el yazısının ya da bir kısmın net olmadığı yerde sana söyleyeceğim."
+      : "";
+    // With sources, the mock cites the first chunk with a "[K1]" marker in the text and also an id
+    // that wasn't retrieved, so tests can see that markers are stripped and invented ids dropped.
+    const first = input.sources?.[0];
+    const sourced = !input.sources
+      ? ""
+      : first
+        ? ` Öğretmeninin kaynaklarından “${first.title}” bölümünü kullandım [${first.id}].`
+        : " Öğretmeninin kaynaklarında bu soruyla eşleşen bir bölüm bulamadım.";
+    const text = `Simülasyon yanıtı: bu konuşmadaki ${turn}. mesajını aldım.${seen}${sourced}`;
+    const images = [input.image, ...input.history.map((m) => m.image)].filter((i) => i != null);
+    const sourceIds = input.sources?.map((s) => s.id) ?? [];
     return {
-      text: `Simülasyon yanıtı: bu konuşmadaki ${turn}. mesajını aldım.`,
+      text,
       emotion: normalizeEmotion(["happy", "neutral", "angry"][turn % 3], emotions),
+      // No provider call, so no provider numbers: an estimate from the request size.
+      usage: estimateTokens(buildReplyRequest(input, replySchema(emotions, sourceIds)), text, images),
+      ...(input.sources ? { sources: [...(first ? [first.id] : []), "K99"] } : {}),
     };
   }
 
-  const schema = replySchema(emotions);
+  const schema = replySchema(emotions, input.sources?.map((s) => s.id) ?? []);
   try {
     const response = await anthropic().messages.parse(buildReplyRequest(input, schema));
     const { usage } = response;
@@ -46,7 +64,12 @@ export async function generateReply(input: ReplyInput): Promise<Reply> {
     if (response.stop_reason === "refusal") {
       console.warn(`[robot-llm] request declined (category: ${response.stop_details?.category ?? "unknown"}); not retried`);
     }
-    return interpretReply(response, schema, emotions);
+    const measured = {
+      inputTokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
+      outputTokens: usage.output_tokens,
+      measured: true,
+    };
+    return { ...interpretReply(response, schema, emotions), usage: measured };
   } catch (error) {
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
       console.error("[robot-llm] credentials rejected", error.status);

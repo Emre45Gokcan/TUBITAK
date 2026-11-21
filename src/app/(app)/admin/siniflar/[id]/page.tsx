@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ClassroomDetail } from "@/components/classroom-detail";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { listManagedAssignments } from "@/server/queries/assignments";
 import { getManagedClassroom } from "@/server/queries/classrooms";
 import { requireRole } from "@/server/session";
 
@@ -24,7 +25,7 @@ async function Classroom({ params }: Pick<PageProps<"/admin/siniflar/[id]">, "pa
       <Link href="/admin/siniflar" className="text-sm text-muted-foreground hover:underline">
         ← Sınıflar
       </Link>
-      <ClassroomDetail {...await getManagedClassroom(id)} />
+      <ClassroomDetail {...await getManagedClassroom(id)} assignments={await listManagedAssignments(id)} />
     </div>
   );
 }

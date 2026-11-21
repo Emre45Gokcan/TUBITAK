@@ -29,7 +29,7 @@ async function openAiError(res: Response, what: string): Promise<never> {
   throw new RobotApiError(502, "AI_UNAVAILABLE", "Konuşma servisine şu an ulaşılamıyor.");
 }
 
-export async function transcribe(wav: Uint8Array): Promise<string> {
+export async function transcribe(wav: Uint8Array, language: "tr" | "en" = "tr"): Promise<string> {
   if (aiMockEnabled()) {
     const seconds = parseWav(wav)?.durationSeconds ?? 0;
     return `Merhaba robot! (simülasyon: ${seconds.toFixed(1)} saniyelik kayıt)`;
@@ -38,7 +38,7 @@ export async function transcribe(wav: Uint8Array): Promise<string> {
   const form = new FormData();
   form.append("file", new Blob([Buffer.from(wav)], { type: "audio/wav" }), "recording.wav");
   form.append("model", STT_MODEL);
-  form.append("language", "tr");
+  form.append("language", language);
   form.append("response_format", "json");
 
   const res = await fetch(`${OPENAI_URL}/audio/transcriptions`, {
@@ -55,18 +55,34 @@ export async function transcribe(wav: Uint8Array): Promise<string> {
 }
 
 // Tone hints for models that accept `instructions` (the gpt-4o family).
-const TONE: Record<RobotEmotion, string> = {
-  happy: "Sıcak, neşeli ve enerjik bir tonla, doğal Türkçe konuş.",
-  neutral: "Sakin, samimi ve doğal bir tonla Türkçe konuş.",
-  angry: "Hafif sitemkar, kısa ve kararlı bir tonla Türkçe konuş; bağırma.",
+const TONE: Record<"tr" | "en", Record<RobotEmotion, string>> = {
+  tr: {
+    happy: "Sıcak, neşeli ve enerjik bir tonla, doğal Türkçe konuş.",
+    neutral: "Sakin, samimi ve doğal bir tonla Türkçe konuş.",
+    angry: "Hafif sitemkar, kısa ve kararlı bir tonla Türkçe konuş; bağırma.",
+  },
+  en: {
+    happy: "Speak natural English in a warm, cheerful and energetic tone.",
+    neutral: "Speak natural English in a calm, friendly tone.",
+    angry: "Speak natural English in a short, firm, mildly reproachful tone; don't shout.",
+  },
 };
+
+/** The robot plays WAV; browsers get mp3, about a tenth of the size. */
+export type SpeechFormat = "wav" | "mp3";
+export type Speech = { data: Uint8Array; contentType: string };
+
+const CONTENT_TYPES: Record<SpeechFormat, string> = { wav: "audio/wav", mp3: "audio/mpeg" };
 
 export async function synthesize(
   text: string,
   voice: string,
   emotion: RobotEmotion,
-): Promise<{ data: Uint8Array; contentType: string }> {
+  format: SpeechFormat = "wav",
+  language: "tr" | "en" = "tr",
+): Promise<Speech> {
   if (aiMockEnabled()) {
+    // The mock always returns WAV; browsers play it as well.
     return { data: toneWav(Math.min(4, 0.75 + text.length * 0.03)), contentType: "audio/wav" };
   }
 
@@ -77,17 +93,17 @@ export async function synthesize(
       model: TTS_MODEL,
       voice,
       input: text.slice(0, TTS_MAX_CHARS),
-      response_format: "wav",
-      ...(TTS_MODEL.startsWith("gpt-") ? { instructions: TONE[emotion] } : {}),
+      response_format: format,
+      ...(TTS_MODEL.startsWith("gpt-") ? { instructions: TONE[language][emotion] } : {}),
     }),
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) await openAiError(res, "speech");
   const data = new Uint8Array(await res.arrayBuffer());
-  const seconds = parseWav(data)?.durationSeconds;
+  const seconds = format === "wav" ? parseWav(data)?.durationSeconds : undefined;
   console.info(
-    `[robot-speech] tts model=${TTS_MODEL} voice=${voice} input_chars=${text.length} ` +
+    `[robot-speech] tts model=${TTS_MODEL} voice=${voice} format=${format} input_chars=${text.length} ` +
       `audio_bytes=${data.length} audio_seconds=${seconds?.toFixed(1) ?? "?"}`,
   );
-  return { data, contentType: "audio/wav" };
+  return { data, contentType: CONTENT_TYPES[format] };
 }

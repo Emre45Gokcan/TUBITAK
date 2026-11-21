@@ -55,5 +55,7 @@ export function homePath(user: Pick<CurrentUser, "role" | "status">): string {
       return "/ogretmen";
     case "student":
       return "/ogrenci";
+    case "researcher":
+      return "/arastirma";
   }
 }

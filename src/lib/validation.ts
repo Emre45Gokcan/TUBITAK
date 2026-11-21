@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COMPANION_MAX_TEXT_CHARS, PREVIEW_HISTORY_LIMIT } from "@/lib/companion-config";
 import { isValidJoinCode, normalizeJoinCode } from "@/lib/join-code";
 import { ROBOT_EMOTIONS, ROBOT_MODELS, ROBOT_VOICES, type RobotModel } from "@/lib/robot-config";
 
@@ -83,6 +84,49 @@ export const joinCodeSchema = z.object({
 });
 
 export const uuidSchema = z.uuid();
+
+const optionalUuid = z.preprocess((value) => (value === "" || value === null ? undefined : value), z.uuid().optional());
+
+/** Fields of a POST /api/companion/talk form (besides the optional `audio` file). No user ids: those come from the session. */
+export const companionTalkSchema = z.object({
+  /** Required for students (checked with the role); a teacher's persona sandbox has no class. */
+  classroomId: optionalUuid,
+  sessionId: optionalUuid,
+  /** Teacher preview only: "default", "template:<key>", "persona:<id>" or "version:<id>". */
+  persona: z.string().max(80).optional(),
+  /** Assignment chat; its persona version and policy are looked up on the server. */
+  assignmentId: optionalUuid,
+  text: z
+    .string()
+    .trim()
+    .max(COMPANION_MAX_TEXT_CHARS, `Mesaj en fazla ${COMPANION_MAX_TEXT_CHARS} karakter olabilir.`)
+    .optional(),
+  speak: z.enum(["0", "1"]).default("0").transform((value) => value === "1"),
+  /** Teacher preview only: the turns so far, kept in the browser. */
+  history: z
+    .string()
+    .default("[]")
+    .transform((value, ctx) => {
+      try {
+        return JSON.parse(value) as unknown;
+      } catch {
+        ctx.addIssue({ code: "custom", message: "Geçersiz konuşma geçmişi." });
+        return z.NEVER;
+      }
+    })
+    .pipe(
+      z
+        .array(
+          z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string().max(2000),
+            /** The message had a photo (the photo itself is never sent back). */
+            hadImage: z.boolean().optional(),
+          }),
+        )
+        .max(PREVIEW_HISTORY_LIMIT * 2),
+    ),
+});
 
 const robotName = z
   .string()

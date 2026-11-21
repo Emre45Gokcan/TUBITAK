@@ -8,17 +8,20 @@ export function Pagination({
   params,
   page,
   pageCount,
+  pageParam = "sayfa",
 }: {
   basePath: string;
   params: Record<string, string | undefined>;
   page: number;
   pageCount: number;
+  /** Query key for this list's page (a page can have more than one paginated list). */
+  pageParam?: string;
 }) {
   if (pageCount <= 1) return null;
   const href = (target: number) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
-    query.set("sayfa", String(target));
+    query.set(pageParam, String(target));
     return `${basePath}?${query}`;
   };
   const linkClass = (disabled: boolean) =>

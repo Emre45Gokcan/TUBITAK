@@ -231,6 +231,11 @@ export function RobotConfigForm({ robot }: { robot: RobotConfig }) {
           <span className="text-xs text-muted-foreground">
             Açıkken robot son 20 mesajı hatırlar ve geçmiş bu sayfada görünür. Kapalıyken hiçbir konuşma kaydedilmez.
           </span>
+          <span className="text-xs text-amber-700 dark:text-amber-400">
+            Gizlilik: robot konuşan kişiyi tanımaz. Geçmiş açıkken robotla konuşan herkesin mesajları aynı geçmişte
+            tutulur ve sonraki kişinin konuşmasında yapay zekâya gönderilir. Birden fazla öğrencinin kullandığı bir
+            robotta geçmişi kapalı tutun.
+          </span>
         </span>
       </label>
 

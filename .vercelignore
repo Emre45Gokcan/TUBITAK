@@ -9,6 +9,9 @@ raspberry-pi/
 .vscode/
 *.tsbuildinfo
 coverage/
+test-results/
+playwright-report/
+tests/e2e/.state/
 backups/
 *.dump
 *.backup

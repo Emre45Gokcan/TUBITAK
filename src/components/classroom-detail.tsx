@@ -1,28 +1,49 @@
-import { PencilIcon } from "lucide-react";
+import {
+  BotIcon,
+  ChartColumnIcon,
+  ClipboardListIcon,
+  GraduationCapIcon,
+  PencilIcon,
+  PlusIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
+import { AssignmentStatusBadge } from "@/components/assignment-status";
+import { ClassroomPrivacyForm } from "@/components/classroom-privacy-form";
 import { CopyButton } from "@/components/copy-button";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { SUBJECT_LABELS, type Subject } from "@/lib/persona";
 import {
   regenerateJoinCodeAction,
   removeStudentAction,
+  setAiEnabledAction,
   setArchivedAction,
+  setGeneralChatAction,
   setJoinEnabledAction,
 } from "@/server/actions/classrooms";
+import { assessmentsEnabled, defaultAssessmentRetentionDays, personalizationAllowed } from "@/server/assessments/config";
+import { webRobotEnabled } from "@/server/companion/config";
+import { defaultRetentionDays, transcriptAccessAllowed } from "@/server/privacy/config";
+import type { listManagedAssignments } from "@/server/queries/assignments";
 import type { getManagedClassroom } from "@/server/queries/classrooms";
 
-type Props = Awaited<ReturnType<typeof getManagedClassroom>>;
+type Props = Awaited<ReturnType<typeof getManagedClassroom>> & {
+  assignments: Awaited<ReturnType<typeof listManagedAssignments>>;
+};
 
 /** Classroom management view shared by the owning teacher and admins. */
-export function ClassroomDetail({ viewer, classroom: c, students }: Props) {
+export function ClassroomDetail({ viewer, classroom: c, students, assignments }: Props) {
   const isOwner = viewer.role === "teacher" && viewer.id === c.teacherId;
   const archived = Boolean(c.archivedAt);
   const fields = { classroomId: c.id };
+  const retentionDays = c.retentionDays ?? defaultRetentionDays();
+  const transcripts = transcriptAccessAllowed() && c.transcriptAccess;
 
   return (
     <div className="grid gap-6">
@@ -118,6 +139,201 @@ export function ClassroomDetail({ viewer, classroom: c, students }: Props) {
           </CardContent>
         </Card>
       )}
+
+      {isOwner && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <SlidersHorizontalIcon className="size-4" aria-hidden />
+              Yapay zekâ kontrol merkezi
+            </CardTitle>
+            <CardDescription>
+              Robot sohbeti, ödev ayarları, fotoğraf izinleri, kişiselleştirme, ders kaynakları, günlük kullanım
+              sınırları ve tahmini maliyet tek sayfada. Öğrenme kanıtı için mini değerlendirmeler ayrı sayfadadır.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Link href={`/ogretmen/siniflar/${c.id}/kontrol`} className={buttonVariants({ size: "sm" })}>
+              Kontrol merkezini aç
+            </Link>
+            <Link href={`/ogretmen/siniflar/${c.id}/kaynaklar`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+              Ders kaynakları
+            </Link>
+            <Link href={`/ogretmen/siniflar/${c.id}/degerlendirmeler`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+              Mini değerlendirmeler
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
+      {webRobotEnabled() && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <BotIcon className="size-4" aria-hidden />
+              Web robotu
+              <Badge variant={c.aiEnabled && !archived ? "outline" : "secondary"}>
+                {c.aiEnabled && !archived ? "Öğrencilere açık" : "Kapalı"}
+              </Badge>
+            </CardTitle>
+            <CardDescription>
+              Açıkken bu sınıfın öğrencileri tarayıcıdan yapay zekâ robotuyla yazarak veya sesli konuşabilir.
+              Öğrenci mesajları ve yanıtlar sınıf için saklanır; ses kayıtları saklanmaz. Varsayılan olarak kapalıdır.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-2">
+            {isOwner && !archived && (
+              <ActionButton
+                action={setAiEnabledAction}
+                fields={{ ...fields, aiEnabled: String(!c.aiEnabled) }}
+                variant={c.aiEnabled ? "outline" : "default"}
+                size="sm"
+                confirm={
+                  c.aiEnabled
+                    ? undefined
+                    : {
+                        title: "Web robotu öğrencilere açılsın mı?",
+                        description:
+                          "Sınıftaki öğrenciler robotla konuşabilir. Her mesaj yapay zekâ servislerine gönderilir ve kullanım ücreti oluşturur; öğrenci başına günlük sınır uygulanır.",
+                        confirmLabel: "Öğrencilere aç",
+                      }
+                }
+              >
+                {c.aiEnabled ? "Öğrencilere kapat" : "Öğrencilere aç"}
+              </ActionButton>
+            )}
+            {isOwner && !archived && c.aiEnabled && (
+              <ActionButton
+                action={setGeneralChatAction}
+                fields={{ ...fields, generalChatEnabled: String(!c.generalChatEnabled) }}
+                variant="outline"
+                size="sm"
+              >
+                {c.generalChatEnabled ? "Genel sohbeti kapat" : "Genel sohbeti aç"}
+              </ActionButton>
+            )}
+            <Link href={`/ogretmen/siniflar/${c.id}/robot`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Önizle
+            </Link>
+            <p className="w-full text-xs text-muted-foreground" data-testid="general-chat-status">
+              Genel sohbet: {c.generalChatEnabled ? "açık" : "kapalı (öğrenciler robotu yalnızca ödevlerde kullanır)"}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            <ChartColumnIcon className="size-4" aria-hidden />
+            Analiz ve gizlilik
+          </CardTitle>
+          <CardDescription>
+            Konuşmalar son mesajdan {retentionDays} gün sonra otomatik silinir
+            {c.retentionDays === null ? " (platform varsayılanı)" : ""}. Konuşma metinlerine öğretmen erişimi:{" "}
+            {transcripts ? "açık (yönetici açtı; her okuma denetlenir)" : "kapalı"}.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {isOwner && (
+            <div>
+              <Link href={`/ogretmen/siniflar/${c.id}/analiz`} className={buttonVariants({ size: "sm" })}>
+                Sınıf analizini aç
+              </Link>
+            </div>
+          )}
+          {viewer.role === "admin" && (
+            <ClassroomPrivacyForm
+              classroomId={c.id}
+              defaults={{
+                transcriptAccess: c.transcriptAccess,
+                transcriptAccessBasis: c.transcriptAccessBasis,
+                retentionDays: c.retentionDays,
+                assessmentRetentionDays: c.assessmentRetentionDays,
+              }}
+              defaultRetentionDays={defaultRetentionDays()}
+              defaultAssessmentRetentionDays={defaultAssessmentRetentionDays()}
+              gateOpen={transcriptAccessAllowed()}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      {isOwner && assessmentsEnabled() && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <GraduationCapIcon className="size-4" aria-hidden />
+              Ölçme sonuçları
+              <Badge variant={c.personalizationEnabled && personalizationAllowed() ? "outline" : "secondary"}>
+                Kişiselleştirme: {c.personalizationEnabled && personalizationAllowed() ? "açık" : "kapalı"}
+              </Badge>
+            </CardTitle>
+            <CardDescription>
+              Sınav ve ölçme sonuçlarını Excel ya da CSV ile aktarın, konu bazında inceleyin. Sonuçlar ölçme tarihinden{" "}
+              {c.assessmentRetentionDays ?? defaultAssessmentRetentionDays()} gün sonra silinir.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link href={`/ogretmen/siniflar/${c.id}/olcme`} className={buttonVariants({ size: "sm" })}>
+              Ölçme sonuçlarını aç
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            <ClipboardListIcon className="size-4" aria-hidden />
+            Ödevler ({assignments.length})
+          </CardTitle>
+          <CardDescription>
+            Her ödev yayımlanmış bir persona sürümüne bağlıdır. Öğrenciler yalnızca yayımlanan ödevleri görür.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {assignments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Bu sınıfta henüz ödev yok.</p>
+          ) : (
+            <ul className="grid gap-2">
+              {assignments.map((a) => {
+                const label = (
+                  <span className="grid gap-0.5">
+                    <span className="flex flex-wrap items-center gap-2 font-medium">
+                      {a.title}
+                      <AssignmentStatusBadge status={a.status} />
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {SUBJECT_LABELS[a.subject as Subject] ?? a.subject} · {a.gradeLevel}. sınıf · {a.personaName} (sürüm{" "}
+                      {a.personaVersionNumber}){a.dueAt ? ` · Teslim: ${formatDateTime(a.dueAt)}` : ""}
+                    </span>
+                  </span>
+                );
+                return (
+                  <li key={a.id} className="rounded-lg border p-3 text-sm">
+                    {isOwner ? (
+                      <Link href={`/ogretmen/siniflar/${c.id}/odevler/${a.id}`} className="block hover:underline">
+                        {label}
+                      </Link>
+                    ) : (
+                      label
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {isOwner && !archived && (
+            <div>
+              <Link href={`/ogretmen/siniflar/${c.id}/odevler/yeni`} className={buttonVariants({ size: "sm" })}>
+                <PlusIcon aria-hidden />
+                Yeni ödev
+              </Link>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

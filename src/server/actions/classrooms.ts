@@ -8,6 +8,7 @@ import { classroom, enrollment } from "@/db/schema";
 import { type ActionState, formValues, validationError } from "@/lib/action-state";
 import { generateJoinCode } from "@/lib/join-code";
 import { classroomSchema, uuidSchema } from "@/lib/validation";
+import { recordAudit } from "@/server/audit";
 import { isUniqueViolation } from "@/server/db-errors";
 import { manageableBy } from "@/server/queries/classrooms";
 import { requireRole } from "@/server/session";
@@ -110,6 +111,76 @@ export async function setJoinEnabledAction(
   if (!updated) return { error: NOT_FOUND };
   refresh();
   return { success: joinEnabled ? "Sınıf yeni katılımlara açıldı." : "Sınıf yeni katılımlara kapatıldı." };
+}
+
+/** The web robot for this class's students. Only the owning teacher decides; admins can't switch it on for them. */
+export async function setAiEnabledAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const teacher = await requireRole("teacher");
+  const id = classroomId(formData);
+  if (!id) return { error: NOT_FOUND };
+  const aiEnabled = formData.get("aiEnabled") === "true";
+
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(classroom)
+      .set({ aiEnabled })
+      .where(and(eq(classroom.id, id), eq(classroom.teacherId, teacher.id)))
+      .returning({ id: classroom.id });
+    if (row) {
+      await recordAudit(tx, {
+        actorId: teacher.id,
+        action: aiEnabled ? "classroom.ai_enabled" : "classroom.ai_disabled",
+        targetType: "classroom",
+        targetId: id,
+      });
+    }
+    return row;
+  });
+  if (!updated) return { error: NOT_FOUND };
+  refresh();
+  return {
+    success: aiEnabled
+      ? "Web robotu bu sınıfın öğrencilerine açıldı."
+      : "Web robotu bu sınıf için kapatıldı.",
+  };
+}
+
+/** Free chat with the default robot for this class's students (assignment chat is unaffected). */
+export async function setGeneralChatAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const teacher = await requireRole("teacher");
+  const id = classroomId(formData);
+  if (!id) return { error: NOT_FOUND };
+  const generalChatEnabled = formData.get("generalChatEnabled") === "true";
+
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(classroom)
+      .set({ generalChatEnabled })
+      .where(and(eq(classroom.id, id), eq(classroom.teacherId, teacher.id)))
+      .returning({ id: classroom.id });
+    if (row) {
+      await recordAudit(tx, {
+        actorId: teacher.id,
+        action: generalChatEnabled ? "classroom.general_chat_enabled" : "classroom.general_chat_disabled",
+        targetType: "classroom",
+        targetId: id,
+      });
+    }
+    return row;
+  });
+  if (!updated) return { error: NOT_FOUND };
+  refresh();
+  return {
+    success: generalChatEnabled
+      ? "Genel sohbet açıldı."
+      : "Genel sohbet kapatıldı; öğrenciler robotu yalnızca ödevlerde kullanabilir.",
+  };
 }
 
 export async function setArchivedAction(

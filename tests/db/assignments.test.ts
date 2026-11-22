@@ -14,15 +14,7 @@ import { getTeacherAssignment, listStudentAssignments } from "@/server/queries/a
 import { getStudentCompanion } from "@/server/queries/companion";
 import { aiProviders } from "@/server/robot/providers";
 import type { CurrentUser } from "@/server/session";
-import {
-  count,
-  createClassroom,
-  createPublishedPersona,
-  createUser,
-  enroll,
-  redirectedTo,
-  talkRequest,
-} from "./helpers";
+import { count, createClassroom, createPublishedPersona, createUser, enroll, redirectedTo, setPlatformFeature, talkRequest } from "./helpers";
 import { signInAs } from "./session-mock";
 
 afterEach(() => {
@@ -224,7 +216,7 @@ describe("assignment chat (student)", () => {
     const off = await json(await talk(talkRequest({ classroomId: closed.id, assignmentId: id, text: "x" })));
     expect([off.status, off.body.error.code]).toEqual([403, "COMPANION_DISABLED"]);
     expect((await listStudentAssignments(closed.id)).map((a) => a.id)).toEqual([id]); // visible, chat closed
-    process.env.VERCEL = "1";
+    await setPlatformFeature("webRobot", false);
     expect((await talk(talkRequest({ classroomId: closed.id, assignmentId: id, text: "x" }))).status).toBe(503);
   });
 

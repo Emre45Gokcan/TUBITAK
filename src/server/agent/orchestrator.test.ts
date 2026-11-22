@@ -29,11 +29,12 @@ const run = (s: Scenario, planner: Planner, extra: Partial<Parameters<typeof run
   runAgent({ scope: scenarioScope(s), text: s.student.message, history: [], source: memoryDataSource(s), planner, ...extra });
 
 describe("configuration and policy", () => {
-  it("is off by default and bounded", () => {
+  it("is on by default (only an explicit false turns it off) and bounded", () => {
     expect(normalizeAgentPolicy(undefined)).toEqual(DEFAULT_AGENT_POLICY);
-    expect(DEFAULT_AGENT_POLICY.enabled).toBe(false);
+    expect(DEFAULT_AGENT_POLICY.enabled).toBe(true);
+    expect(normalizeAgentPolicy({ enabled: false }).enabled).toBe(false);
     expect(normalizeAgentPolicy({ enabled: "yes", studentRunsPerDay: 9999, classRunsPerDay: 5, maxRunTokens: 10, maxRunCostUsd: 0.5 })).toEqual({
-      enabled: false,
+      enabled: true,
       studentRunsPerDay: 40,
       classRunsPerDay: 5,
       maxRunTokens: 8000,

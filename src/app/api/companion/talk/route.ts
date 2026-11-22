@@ -94,7 +94,7 @@ export async function POST(request: Request) {
       // Photos: only in assignments whose teacher allowed them (previews of such an assignment
       // included), plus the teacher's persona sandbox. Never in general chat.
       const allowed =
-        studentImagesEnabled() &&
+        (await studentImagesEnabled()) &&
         (assigned ? assigned.imagesEnabled : access.purpose === "preview" && access.classroom === null);
       if (!allowed) {
         throw new RobotApiError(
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
     scheduleRetentionCleanup();
     // Source-grounded answers: only in an assignment the teacher switched them on for, only where
     // the platform allows it; the class and assignment come from the resolved assignment row.
-    const sourcesMode = assigned && resourcesEnabled() && assigned.sourcesMode !== "off" ? assigned.sourcesMode : null;
+    const sourcesMode = assigned && (await resourcesEnabled()) && assigned.sourcesMode !== "off" ? assigned.sourcesMode : null;
     const assignmentConfig = assigned
       ? personalization
         ? withPersonalization(assigned.turnConfig, personalization.context)

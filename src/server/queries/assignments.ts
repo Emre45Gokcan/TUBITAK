@@ -112,6 +112,32 @@ export async function getTeacherAssignment(classroomId: string, assignmentId: st
 }
 
 /**
+ * Where the teacher's persona is in use: assignments (in the teacher's own classes) pinned to any
+ * of its versions, active ones first. The persona must be the teacher's own; 404 otherwise.
+ */
+export async function listPersonaAssignments(personaId: string) {
+  const teacher = await requireRole("teacher");
+  if (!uuidSchema.safeParse(personaId).success) notFound();
+  const rows = await db
+    .select({
+      id: assignment.id,
+      title: assignment.title,
+      publishedAt: assignment.publishedAt,
+      archivedAt: assignment.archivedAt,
+      classroomId: classroom.id,
+      classroomName: classroom.name,
+      personaVersionNumber: personaVersion.version,
+    })
+    .from(assignment)
+    .innerJoin(classroom, eq(classroom.id, assignment.classroomId))
+    .innerJoin(personaVersion, eq(personaVersion.id, assignment.personaVersionId))
+    .innerJoin(persona, eq(persona.id, personaVersion.personaId))
+    .where(and(eq(persona.id, personaId), eq(persona.ownerId, teacher.id), eq(classroom.teacherId, teacher.id)))
+    .orderBy(sql`${assignment.archivedAt} is not null`, desc(assignment.createdAt));
+  return rows.map((row) => ({ ...row, status: assignmentStatus(row) }));
+}
+
+/**
  * Persona versions the teacher may assign: every published version of their active personas
  * (newest first), plus `keepVersionId` (the current choice) even if its persona was archived since.
  */
@@ -221,21 +247,21 @@ export async function getStudentAssignment(classroomId: string, assignmentId: st
   if (!row) notFound();
 
   // What students are told must match what teachers can actually do (platform gate + class switch).
-  row.classroom.transcriptAccess = transcriptAccessAllowed() && row.classroom.transcriptAccess;
+  row.classroom.transcriptAccess = (await transcriptAccessAllowed()) && row.classroom.transcriptAccess;
   const { personaConfig, ...assignmentRow } = row;
   const config = personaConfigSchema.parse(personaConfig);
-  const available = webRobotEnabled() && row.classroom.aiEnabled && !row.classroom.archivedAt && row.chatEnabled;
+  const available = (await webRobotEnabled()) && row.classroom.aiEnabled && !row.classroom.archivedAt && row.chatEnabled;
   const base = {
     ...assignmentRow,
     persona: { name: config.character.name, description: config.character.description, avatar: config.character.avatar },
     effective: effectiveTeaching(config.teaching, row.policy as AssignmentPolicy),
     available,
-    imagesAllowed: available && row.imagesEnabled && studentImagesEnabled(),
+    imagesAllowed: available && row.imagesEnabled && (await studentImagesEnabled()),
     // Students are told whenever their results may shape the robot's help here.
     personalizationActive:
-      available && personalizationAllowed() && row.classroom.personalizationEnabled && row.personalization === "topic",
+      available && (await personalizationAllowed()) && row.classroom.personalizationEnabled && row.personalization === "topic",
     // Students are told whenever the robot may use their teacher's materials here.
-    sourcesActive: available && resourcesEnabled() && row.sourcesMode !== "off",
+    sourcesActive: available && (await resourcesEnabled()) && row.sourcesMode !== "off",
     // …and whenever the teacher-supervised agent may adapt the help (no details: no strategies, no ranges).
     agentActive: available && (await agentActiveFor(row.classroom.id, row.id)),
   };

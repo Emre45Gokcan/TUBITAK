@@ -13,17 +13,24 @@ import { AssignmentForm } from "../assignment-form";
 
 export const metadata: Metadata = { title: "Yeni ödev" };
 
-export default function NewAssignmentPage({ params }: PageProps<"/ogretmen/siniflar/[id]/odevler/yeni">) {
+export default function NewAssignmentPage({ params, searchParams }: PageProps<"/ogretmen/siniflar/[id]/odevler/yeni">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <NewAssignment params={params} />
+      <NewAssignment params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function NewAssignment({ params }: Pick<PageProps<"/ogretmen/siniflar/[id]/odevler/yeni">, "params">) {
-  const { id } = await params;
+async function NewAssignment({
+  params,
+  searchParams,
+}: Pick<PageProps<"/ogretmen/siniflar/[id]/odevler/yeni">, "params" | "searchParams">) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const [{ viewer, classroom }, versions] = await Promise.all([getManagedClassroom(id), listAssignableVersions()]);
+  // "?persona=<version id>" (from a persona's page): preselected only if it is one of the
+  // teacher's assignable versions; anything else falls back to the first option.
+  const requested = typeof query.persona === "string" ? query.persona : undefined;
+  const preselected = versions.find((v) => v.id === requested)?.id ?? versions[0]?.id;
   const back = `/ogretmen/siniflar/${classroom.id}`;
   const canCreate = viewer.role === "teacher" && viewer.id === classroom.teacherId && !classroom.archivedAt;
 
@@ -39,12 +46,12 @@ async function NewAssignment({ params }: Pick<PageProps<"/ogretmen/siniflar/[id]
       {canCreate ? (
         <AssignmentForm
           action={createAssignmentAction.bind(null, classroom.id)}
-          defaults={assignmentFormDefaults(null, versions[0]?.id)}
+          defaults={assignmentFormDefaults(null, preselected)}
           versions={versions}
           submitLabel="Taslak olarak kaydet"
           cancelHref={back}
-          imagesAvailable={studentImagesEnabled()}
-          personalization={{ gate: personalizationAllowed(), classEnabled: classroom.personalizationEnabled }}
+          imagesAvailable={(await studentImagesEnabled())}
+          personalization={{ gate: await personalizationAllowed(), classEnabled: classroom.personalizationEnabled }}
         />
       ) : (
         <p className="text-sm text-muted-foreground">Arşivlenmiş bir sınıfa ödev eklenemez.</p>

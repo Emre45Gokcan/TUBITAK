@@ -27,8 +27,8 @@ type QuizStatus = "draft" | "published" | "archived";
 const statusOf = (q: { archivedAt: Date | null; currentVersionId: string | null }): QuizStatus =>
   q.archivedAt ? "archived" : q.currentVersionId ? "published" : "draft";
 
-function gates() {
-  return { enabled: miniAssessmentsEnabled(), ai: quizAiEnabled(), retentionDays: quizRetentionDays() };
+async function gates() {
+  return { enabled: await miniAssessmentsEnabled(), ai: await quizAiEnabled(), retentionDays: quizRetentionDays() };
 }
 
 /** The signed-in teacher's own class, or 404. */
@@ -110,7 +110,7 @@ export async function listTeacherQuizzes(classroomId: string) {
 
   return {
     classroom: room,
-    gates: gates(),
+    gates: await gates(),
     rules,
     enrolled: students.length,
     quizzes: quizzes.map((q) => ({
@@ -203,7 +203,7 @@ export async function getTeacherQuiz(classroomId: string, quizId: string) {
 
   return {
     classroom: room,
-    gates: gates(),
+    gates: await gates(),
     rules,
     quiz: { ...q, status: statusOf(q), unpublishedChanges: q.publishedRevision !== q.draftRevision },
     problems: publishProblems(q.draft),
@@ -242,7 +242,7 @@ export async function getAttemptForReview(classroomId: string, quizId: string, a
   return {
     classroom: room,
     quiz: { id: q.id, title: row.content.title },
-    gates: gates(),
+    gates: await gates(),
     attempt: row.attempt,
     studentName: row.studentName,
     version: row.version,
@@ -267,7 +267,7 @@ async function enrolledClassroom(studentId: string, classroomId: string) {
 export async function listStudentQuizzes(classroomId: string) {
   const student = await requireRole("student");
   const room = await enrolledClassroom(student.id, classroomId);
-  if (!miniAssessmentsEnabled()) return { classroom: room, enabled: false, quizzes: [] };
+  if (!(await miniAssessmentsEnabled())) return { classroom: room, enabled: false, quizzes: [] };
   const mine = sql`exists (select 1 from quiz_attempt a where a.quiz_id = ${quiz.id} and a.student_id = ${student.id})`;
   const rows = await db
     .select({
@@ -303,7 +303,7 @@ export async function listStudentQuizzes(classroomId: string) {
 export async function getStudentQuiz(classroomId: string, quizId: string) {
   const student = await requireRole("student");
   const room = await enrolledClassroom(student.id, classroomId);
-  if (!miniAssessmentsEnabled() || !uuidSchema.safeParse(quizId).success) notFound();
+  if (!(await miniAssessmentsEnabled()) || !uuidSchema.safeParse(quizId).success) notFound();
   const [row] = await db
     .select({ quiz, content: quizVersion.content })
     .from(quiz)
@@ -369,6 +369,6 @@ export async function listAssignmentQuizzes(assignmentId: string, audience: "tea
       ),
     )
     .orderBy(asc(quiz.createdAt));
-  if (!miniAssessmentsEnabled()) return [];
+  if (!(await miniAssessmentsEnabled())) return [];
   return rows.map((r) => ({ id: r.id, title: audience === "student" ? (r.title ?? "") : r.draft.title, status: statusOf(r) }));
 }

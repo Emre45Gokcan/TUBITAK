@@ -9,7 +9,7 @@ import { type CurrentUser, getCurrentUser } from "@/server/session";
 
 type NavItem = { href: string; label: string; except?: string[] };
 
-function linksFor(user: CurrentUser): NavItem[] {
+async function linksFor(user: CurrentUser): Promise<NavItem[]> {
   if (user.status !== "active") return [];
   switch (user.role) {
     case "admin":
@@ -17,6 +17,7 @@ function linksFor(user: CurrentUser): NavItem[] {
         { href: "/admin", label: "Genel bakış" },
         { href: "/admin/kullanicilar", label: "Kullanıcılar" },
         { href: "/admin/siniflar", label: "Sınıflar" },
+        { href: "/admin/ozellikler", label: "Özellikler" },
         { href: "/admin/robotlar", label: "Robotlar" },
         { href: "/admin/gizlilik", label: "Gizlilik" },
         { href: "/admin/kullanim", label: "Kullanım" },
@@ -35,7 +36,7 @@ function linksFor(user: CurrentUser): NavItem[] {
     case "student":
       return [
         { href: "/ogrenci", label: "Sınıflarım", except: ["/ogrenci/robot", "/ogrenci/verilerim"] },
-        ...(webRobotEnabled() ? [{ href: "/ogrenci/robot", label: "Web robotu" }] : []),
+        ...((await webRobotEnabled()) ? [{ href: "/ogrenci/robot", label: "Web robotu" }] : []),
         { href: "/ogrenci/verilerim", label: "Verilerim" },
       ];
   }
@@ -53,7 +54,7 @@ export async function UserNav() {
   }
 
   // Exact-match the role home so "Genel bakış" isn't highlighted on sub-pages.
-  const links = linksFor(user);
+  const links = await linksFor(user);
   return (
     <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
       <nav className="flex flex-wrap items-center gap-1" aria-label="Ana menü">

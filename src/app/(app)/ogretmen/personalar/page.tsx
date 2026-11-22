@@ -1,4 +1,4 @@
-import { FlaskConicalIcon, PlusIcon } from "lucide-react";
+import { BotIcon, FlaskConicalIcon, PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -21,7 +21,7 @@ export default function PersonasPage() {
     <div className="grid gap-8">
       <PageHeader
         title="Personalar"
-        description="Pedagojik personalar: robotun karakteri ve öğretim yöntemi. Öğrenciler şu an varsayılan çalışma robotunu kullanır; personaları ödevlere bağlamak sonraki aşamada gelecek."
+        description="Pedagojik personalar: web robotunun karakteri ve öğretim yöntemi. Bir personayı yayımlayıp bir ödeve bağladığınızda, öğrenciler o ödevde robotla bu personayla konuşur."
         actions={
           <>
             <Link href="/ogretmen/personalar/onizle" className={buttonVariants({ variant: "outline" })}>
@@ -35,6 +35,7 @@ export default function PersonasPage() {
           </>
         }
       />
+      <HowToAssign />
       <Suspense fallback={<PageSkeleton />}>
         <MyPersonas />
       </Suspense>
@@ -78,6 +79,45 @@ async function MyPersonas() {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** The path from a persona to the students' web robot, in three steps. */
+function HowToAssign() {
+  return (
+    <section aria-labelledby="how-to-assign">
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2 id="how-to-assign" className="flex items-center gap-2">
+              <BotIcon className="size-4" aria-hidden />
+              Web robotuna persona nasıl atanır?
+            </h2>
+          </CardTitle>
+          <CardDescription>
+            Robot, öğrencinin çalıştığı ödevin personasıyla konuşur. Genel sohbette varsayılan çalışma robotu kullanılır.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ol className="grid gap-3 text-sm sm:grid-cols-3">
+            <li className="grid content-start gap-1 rounded-lg border p-3">
+              <span className="font-medium">1. Persona hazırlayın</span>
+              <span className="text-muted-foreground">Yeni bir persona oluşturun ya da aşağıdaki hazır personalardan birini kopyalayın.</span>
+            </li>
+            <li className="grid content-start gap-1 rounded-lg border p-3">
+              <span className="font-medium">2. Yayımlayın</span>
+              <span className="text-muted-foreground">Persona sayfasında “Yayımla”ya basın. Yalnızca yayımlanmış sürümler robota atanabilir.</span>
+            </li>
+            <li className="grid content-start gap-1 rounded-lg border p-3">
+              <span className="font-medium">3. Bir sınıfa atayın</span>
+              <span className="text-muted-foreground">
+                Persona sayfasındaki “Web robotunda kullan” bölümünden sınıfı seçin, ödevi kaydedip yayımlayın.
+              </span>
+            </li>
+          </ol>
+        </CardContent>
+      </Card>
     </section>
   );
 }

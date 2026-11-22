@@ -28,7 +28,7 @@ export async function listMyCompanionClassrooms() {
     .innerJoin(user, eq(user.id, classroom.teacherId))
     .where(eq(enrollment.studentId, student.id))
     .orderBy(sql`${classroom.archivedAt} is not null`, asc(classroom.name));
-  return { featureEnabled: webRobotEnabled(), classrooms: rows };
+  return { featureEnabled: await webRobotEnabled(), classrooms: rows };
 }
 
 /** A class the student is enrolled in (404 otherwise) and their latest web robot conversation there. */
@@ -52,10 +52,10 @@ export async function getStudentCompanion(classroomId: string) {
     .where(and(eq(enrollment.studentId, student.id), eq(classroom.id, classroomId)));
   if (!row) notFound();
   // What students are told must match what teachers can actually do (platform gate + class switch).
-  row.transcriptAccess = transcriptAccessAllowed() && row.transcriptAccess;
+  row.transcriptAccess = (await transcriptAccessAllowed()) && row.transcriptAccess;
 
-  const available = webRobotEnabled() && row.aiEnabled && row.generalChatEnabled && !row.archivedAt;
-  if (!available) return { classroom: row, featureEnabled: webRobotEnabled(), available, session: null };
+  const available = (await webRobotEnabled()) && row.aiEnabled && row.generalChatEnabled && !row.archivedAt;
+  if (!available) return { classroom: row, featureEnabled: await webRobotEnabled(), available, session: null };
 
   const [latest] = await db
     .select({ id: learningSession.id })
@@ -110,5 +110,5 @@ export async function getCompanionPreview(classroomId: string) {
     .from(classroom)
     .where(and(eq(classroom.id, classroomId), manageableBy(viewer)));
   if (!row) notFound();
-  return { viewer, classroom: row, featureEnabled: webRobotEnabled() };
+  return { viewer, classroom: row, featureEnabled: (await webRobotEnabled()) };
 }

@@ -65,7 +65,7 @@ export async function imageForViewer(user: CurrentUser, imageId: string) {
   if (user.role === "student" && user.id === image.studentId) {
     return { image, data: await readObject(image.storageKey) };
   }
-  if (user.role === "teacher" && user.id === image.teacherId && transcriptAccessAllowed() && image.transcriptAccess) {
+  if (user.role === "teacher" && user.id === image.teacherId && (await transcriptAccessAllowed()) && image.transcriptAccess) {
     // Recorded before the content is read; if the audit write fails, nothing is shown.
     await recordAudit(db, {
       actorId: user.id,

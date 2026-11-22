@@ -79,7 +79,7 @@ export async function previewAssessmentImportAction(
   formData: FormData,
 ): Promise<ActionState> {
   const teacher = await requireRole("teacher");
-  if (!assessmentsEnabled()) return { error: "Ölçme sonuçları bu ortamda henüz kullanıma açılmadı." };
+  if (!(await assessmentsEnabled())) return { error: "Ölçme sonuçları bu ortamda henüz kullanıma açılmadı." };
   const room = await ownClassroom(db, teacher.id, classroomId);
   if (!room) return { error: NOT_FOUND };
   if (room.archivedAt) return { error: "Arşivlenmiş bir sınıfa sonuç aktarılamaz." };

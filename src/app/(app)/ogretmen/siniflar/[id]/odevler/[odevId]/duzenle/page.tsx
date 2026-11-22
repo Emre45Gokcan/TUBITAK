@@ -49,8 +49,8 @@ async function EditAssignment({ params }: Pick<PageProps<"/ogretmen/siniflar/[id
           versions={versions}
           submitLabel="Kaydet"
           cancelHref={back}
-          imagesAvailable={studentImagesEnabled()}
-          personalization={{ gate: personalizationAllowed(), classEnabled: classroom.personalizationEnabled }}
+          imagesAvailable={(await studentImagesEnabled())}
+          personalization={{ gate: await personalizationAllowed(), classEnabled: classroom.personalizationEnabled }}
         />
       )}
     </div>

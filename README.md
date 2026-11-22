@@ -151,7 +151,7 @@ Students talk to the same AI pipeline as the physical robot from the browser, by
 - **Authorization:** the student and class come from the session and the database, never from the request. Students must be enrolled in a class that is open and not archived; session ids are checked against the student *and* the class. Other ids get 404. Requests from other sites are rejected (Origin / Sec-Fetch-Site check).
 - **Limits:** per student 20 turns / 10 min and 100 / day; per class 400 / day; teacher preview 20 / 10 min and 100 / day (`src/lib/companion-config.ts`). `maxDuration` is 120 s for `/api/companion/talk` and `/api/robot/talk` (STT 30 s + Claude 40 s + TTS 30 s worst case); this needs Vercel Fluid compute, which is on for this project.
 - **Prompt:** students get a fixed study-companion personality; teacher previews can use a persona (see below). Either way the fixed *platform rules* come last (age-appropriate, no homework done for the student, no made-up sources, no grades or labels, no personal data, no access to other students or settings, no impersonation, what to do if a student mentions harm) and state that they win over personas, teacher instructions and user messages.
-- **Production switch:** on Vercel the web robot is off until `WEB_ROBOT_ENABLED=1` is set; locally it's always available. Don't set it in production before the privacy work below is done.
+- **Platform switch:** on by default; an admin turns it off at `/admin/ozellikler` (`WEB_ROBOT_ENABLED=0` forces it off on a deployment). See *Platform feature switches (admin)* below.
 
 ## Pedagogical personas (teachers)
 
@@ -183,7 +183,7 @@ Teachers create assignments for their own classes on the class page (*Ödevler* 
 
 | Enforced on the server | Instruction to the model only (not guaranteed) |
 |---|---|
-| Who may chat: signed-in active student, enrolled, class open and not archived, class web robot on, `WEB_ROBOT_ENABLED` on Vercel | The **hint limit**: the server does not count hints. A new conversation (*Yeni konuşma*) or rephrasing starts the count again |
+| Who may chat: signed-in active student, enrolled, class open and not archived, class web robot on, web robot platform switch on | The **hint limit**: the server does not count hints. A new conversation (*Yeni konuşma*) or rephrasing starts the count again |
 | Which assignment: published, not archived, in that class; drafts, archived and other classes' ids are 404 | The **answer-reveal policy**: the server cannot detect whether a reply gave the answer away |
 | Which persona version and help policy: always read from the assignment row; a `persona` field from a student is 403, `assignmentId` + `persona` is 400 | **Reply length**, question frequency, staying on topic, not doing the homework for the student |
 | Session binding: a session belongs to one student, class, chat (general or one assignment) and revision | Persona tone and teaching method |
@@ -203,7 +203,7 @@ The teacher form and the assignment page say the same. **General chat is not cov
 
 ### Transcripts and reviews
 
-- **Off by default, two locks.** The platform gate `TRANSCRIPT_ACCESS_ENABLED` is closed on every Vercel deployment until set, and per class only an **admin** can switch access on, recording the approved policy and lawful basis it rests on. Teachers can't switch it on themselves. **Don't enable it for real students without an approved school privacy policy and lawful basis.**
+- **Two locks.** The admin's platform switch (on by default; `TRANSCRIPT_ACCESS_ENABLED=0` forces it off), and per class only an **admin** can switch access on (off by default), recording the approved policy and lawful basis it rests on. Teachers can't switch it on themselves. **Don't enable it for real students without an approved school privacy policy and lawful basis.**
 - Students are told on their chat pages and on *Verilerim* whether their teacher can read their conversations (effective value: gate *and* class switch).
 - **Every read is audited:** opening a conversation writes `transcript.view` (teacher id, session id, class id) *before* any content is loaded. A refused read loads nothing and writes nothing. Conversation links aren't prefetched.
 - Teachers can mark a robot reply *İncele / Yanlış / Yararlı* with a private note (`response_review`). Students never see reviews; reviews are deleted with the message.
@@ -232,7 +232,7 @@ Each class has a *Genel sohbet* switch under the web robot switch (default on, s
 Students can send **one photo per message** (a homework problem, a diagram, a graph, a handwritten solution) together with a typed or spoken question, in assignments whose teacher allowed it.
 
 - **Teacher switch, default off.** The assignment form has *Öğrenciler bu ödevde fotoğraf gönderebilir* (`assignment.images_enabled`). Changing it is audited (`assignment.update`, field `imagesEnabled`) and bumps the revision like any other edit. Photos are never accepted in general chat, nor in a class's general-chat preview, which mirrors what students see.
-- **Platform gate.** `STUDENT_IMAGES_ENABLED` and a private storage store are both needed on Vercel (see *Storage* below); without them every photo is refused with `403 IMAGES_DISABLED`. Locally photos are on, stored under `.data/student-images` (git-ignored).
+- **Platform gate.** The admin's platform switch (on by default; `STUDENT_IMAGES_ENABLED=0` forces it off) and, on Vercel, a private storage store (see *Storage* below); without them every photo is refused with `403 IMAGES_DISABLED`. Locally photos are on, stored under `.data/student-images` (git-ignored).
 - **Flow.** The student picks a photo and sees a preview with *Fotoğrafı kaldır*. The browser checks the type, applies the camera rotation, scales the photo to at most 1568 px and re-encodes it as JPEG; that alone drops EXIF and GPS before anything leaves the device. The photo goes with the next text or voice message (`POST /api/companion/talk`, field `image`), and photos appear next to their messages in the chat, also after a reload.
 - **Server checks.** Nothing from the browser is trusted:
   - limits: ≤ 2 MB, checked before the body is read and again on the bytes;
@@ -328,7 +328,7 @@ Only currently enrolled students are shown. Results of students who left stay un
 
 A student's results may shape the AI's help only when **all three** are on:
 
-1. the platform gate `PERSONALIZATION_ENABLED` (closed on Vercel; keep it closed until consent, school authorization and a lawful basis exist);
+1. the admin's platform switch (on by default; `PERSONALIZATION_ENABLED=0` forces it off). Switch it off at `/admin/ozellikler` until consent, school authorization and a lawful basis exist for real students;
 2. the class switch on the results page (teacher, audited);
 3. the assignment's setting *Kişiselleştirme* = "use this assignment's subject and topic results" (in the assignment form; audited with the assignment's revision).
 
@@ -353,17 +353,13 @@ That context is recorded per reply in `personalization_decision` (the record ids
 - **Deletion requests** can include assessment results (a checkbox). The admin decides, as results may be school records.
 - **Retention is separate from conversations.** Results are deleted a set number of days after their assessment date: `ASSESSMENT_RETENTION_DAYS`, default 365 (provisional), or the class's own value (admin, 30–1825 days). The 30-day conversation period never applies to them.
 - **Cleanup:** the same cleanup also cancels expired previews and removes old import history.
-- **Platform gate:** import and dashboard are off on Vercel until `ASSESSMENTS_ENABLED=1`.
+- **Platform gate:** the admin's platform switch (on by default; `ASSESSMENTS_ENABLED=0` forces it off).
 
 ## Teacher AI control center (Phase 7A)
 
 `/ogretmen/siniflar/[id]/kontrol` (from the class page: *Kontrol merkezini aç*). Only the class's own teacher can open it; anyone else gets 404, and students and admins are redirected. It gathers every AI setting of one class and reuses the existing settings and actions rather than duplicating them:
 
-- **Platform and admin decisions (read-only):**
-  - `WEB_ROBOT_ENABLED`, `STUDENT_IMAGES_ENABLED` (plus private storage), `ASSESSMENTS_ENABLED`, `PERSONALIZATION_ENABLED`;
-  - transcript access, which needs the platform gate *and* an admin's class switch with a recorded basis.
-
-  Teachers can't override any of them.
+- **Platform switches are not shown here.** They belong to admins (`/admin/ozellikler`); where one is off, the affected row says so (e.g. *platform kapalı*). Teachers can't override them.
 - **Chat access:** the class web robot switch and the general-chat switch (the same actions as the class page).
 - **Assignments, personas and help rules:** a table of the class's assignments with their persona version (links to the persona pages), and quick switches.
   - **Robot chat** (new, `assignment.chat_enabled`, default on): availability only, so no new revision. Students get 403 when it is off; the teacher's preview still works.
@@ -427,7 +423,7 @@ Teachers upload their own learning materials to a class (*Ders kaynakları*, `/o
 - **What is stored:** for student turns, `message_source` records which chunks were retrieved and which the reply cited (title and excerpt snapshots, resource version). These records are deleted with the conversation (retention, deletion requests), included in the student's export (cited ones), and shown in the gated transcript view. Teacher previews retrieve and show sources but store nothing.
 - **"Öncelik ver" and "Yalnızca kaynaklara dayan" are instructions to the model**, not guarantees; the UI says so. Retrieval, isolation and citation validation are what the server enforces.
 
-The feature is gated by `RESOURCES_ENABLED`: on locally, off on every Vercel deployment until it is `1` *and* `RESOURCE_STORAGE=vercel-blob` points at a private Blob store. When off, nothing can be uploaded and no assignment retrieves (its setting is kept).
+The feature needs the admin's platform switch (on by default; `RESOURCES_ENABLED=0` forces it off) and, on Vercel, `RESOURCE_STORAGE=vercel-blob` pointing at a private Blob store. When off, nothing can be uploaded and no assignment retrieves (its setting is kept).
 
 ## Mini assessments and evidence of learning (Phase 7C)
 
@@ -453,7 +449,7 @@ Teachers build short formative checks for their own classes (*Mini değerlendirm
 
 - **Multiple choice** is scored on the server from the version's key: a measured result.
 - **Written answers** have no score until the teacher enters one. An attempt is "scored" only when every answer has a final score.
-- **AI help** (mock locally; off on Vercel until `MINI_ASSESSMENT_AI_ENABLED=1`):
+- **AI help** (mock locally; admin platform switch, on by default; `MINI_ASSESSMENT_AI_ENABLED=0` forces it off):
   - **Drafting:** question and rubric drafts are added as *unapproved* items. Publishing is blocked until the teacher approves or edits each one.
   - **Score suggestions:** for written answers, a score and feedback suggestion, sent with the question, rubric and answer only (no name). Suggestions are stored apart from the teacher's score, labelled as AI, never shown to students, and never applied without the teacher entering or confirming every score.
 
@@ -484,7 +480,7 @@ An agent that decides **how** to help in an assignment chat, under the teacher's
 
 ### Switches (all off by default)
 
-1. **Platform:** an admin switch at `/admin/ajan` (`platform_setting` key `agentic`), with daily run budgets per user and per class. On Vercel it also needs `AGENTIC_ENABLED=1`.
+1. **Platform:** an admin switch (on by default) at `/admin/ozellikler` or `/admin/ajan` (`platform_setting` key `agentic`), with daily run budgets per user and per class. `AGENTIC_ENABLED=0` forces it off.
 2. **Class:** the teacher's switch in the control center (`classroom.agent_enabled`).
 3. **Assignment:** the teacher's explicit configuration on the assignment page (`assignment.agent_config`: allowed tools, allowed strategies, 1–4 steps) plus its switch (`assignment.agent_enabled`). Without a saved configuration it can't run.
 
@@ -620,6 +616,14 @@ A reproducible comparison of **A. the fixed pedagogical persona** and **B. the t
 - **Future study:** [learning-outcomes-measurement.md](Docs/research/learning-outcomes-measurement.md) covers the pre-test/post-test design with mini assessments, analysis and power. [ethics-protocol.md](Docs/research/ethics-protocol.md) covers approvals, information, consent and assent, safeguards and group assignment. The platform never assigns students to research groups.
 - **Release:** [Docs/release-plan.md](Docs/release-plan.md) covers integration risks, production blockers and a step-by-step release plan for Phases 1–8.
 
+## Platform feature switches (admin)
+
+`/admin/ozellikler` lists every platform feature with an on/off switch that only admins can change (teachers neither see nor change it). They are stored in `platform_setting` (key `features`; the agent's switch stays in `agentic` with its budgets) and read on every check, so a change applies at once without a redeploy. Each change writes a `platform.feature_changed` audit event.
+
+- **On by default.** A feature without a stored value is on. Class and assignment switches still start off, so a teacher still has to open a feature in their own class.
+- **Deployment emergency stop.** Setting a feature's variable (`WEB_ROBOT_ENABLED`, `STUDENT_IMAGES_ENABLED`, `ASSESSMENTS_ENABLED`, `PERSONALIZATION_ENABLED`, `RESOURCES_ENABLED`, `AGENTIC_ENABLED`, `MINI_ASSESSMENTS_ENABLED`, `MINI_ASSESSMENT_AI_ENABLED`, `TRANSCRIPT_ACCESS_ENABLED`) to `0` forces it off whatever the admin chose; the admin page then can't switch it on. Any other value, or none, leaves the decision to the admin.
+- **Still needed:** photos and resources need private storage on Vercel (`IMAGE_STORAGE` / `RESOURCE_STORAGE=vercel-blob`); personalization needs assessments; AI help needs mini assessments. The admin page shows *Açık (etkili değil)* with the reason when a switch is on but one of these is missing.
+
 ## Privacy notes (read before using real student data)
 
 - **Shared memory on the physical robot.** The robot doesn't know who is speaking. With *Konuşma geçmişini sakla* on (the default for new robots), every person who talks to one robot ends up in the same `robot_message` history, and the last 20 messages are sent to Claude in the next person's conversation. One student's words can therefore reach another student's answers, and admins can read the whole history. **Until per-student isolation exists, turn memory off on any robot used by more than one student, and don't run multi-student sessions on a physical robot.** The dashboard shows this warning next to the setting.
@@ -627,9 +631,9 @@ A reproducible comparison of **A. the fixed pedagogical persona** and **B. the t
 - **Phase 4 added** configurable retention with automatic cleanup, student export and deletion requests, admin-gated and audited transcript access, and student notices about who can read conversations. **Still not done:** consent records (parent/student acknowledgement), account deletion and admin-side export for a whole account, the school's retention period and policy texts, and a KVKK review. Retention defaults are provisional. Use synthetic data only until the school has approved the policy and lawful basis.
 - **Safeguarding (Phase 8B):** safe replies are on by default and store nothing extra. Human review records matched messages for designated admins only after the school records its approved procedure; until then the platform never claims that anyone is monitoring, and it never notifies outside parties.
 - **Agentic assistance (Phase 8A)** is off at every level by default. With the real planner, the student's message, the assignment topic and tool summaries (resource titles, result ranges, quiz titles) go to the AI provider; keep the platform switch off for real students until the school has approved it.
-- **Mini assessments (Phase 7C)** hold students' written answers and teachers' scores. AI score suggestions send written answers (without names) to the AI provider only when a teacher asks, and only where `MINI_ASSESSMENT_AI_ENABLED` allows it; keep it off for real students until the school's agreement with the provider covers it. The 90-day retention is provisional.
+- **Mini assessments (Phase 7C)** hold students' written answers and teachers' scores. AI score suggestions send written answers (without names) to the AI provider only when a teacher asks, and only where the platform switch allows it; switch it off for real students until the school's agreement with the provider covers it. The 90-day retention is provisional.
 - **Teacher resources (Phase 7B)** are teacher material, not student data: kept until the teacher deletes them (or the class or account is deleted), not subject to conversation retention. Excerpts shown under replies are stored with the conversation and follow its retention. Teachers are asked not to upload files with student data; nothing scans for it automatically. Retrieved excerpts reach the AI provider like the rest of the prompt.
-- **Assessment results (Phase 6)** are grade data. Teachers import them only for their own class, and only the class's teacher and the student see them. Their retention is separate from conversations; the audit log never holds grades. Personalization sends the AI only topic, date and result range of the student's own matching results, and only where the platform gate, the class and the assignment all allow it. **Keep `PERSONALIZATION_ENABLED` off for real students** until consent records, school authorization and a lawful basis exist. Even then, a result range is still personal data that reaches the AI provider; the school's agreement with the provider has to cover it.
+- **Assessment results (Phase 6)** are grade data. Teachers import them only for their own class, and only the class's teacher and the student see them. Their retention is separate from conversations; the audit log never holds grades. Personalization sends the AI only topic, date and result range of the student's own matching results, and only where the platform gate, the class and the assignment all allow it. **Switch personalization off at `/admin/ozellikler` for real students** until consent records, school authorization and a lawful basis exist. Even then, a result range is still personal data that reaches the AI provider; the school's agreement with the provider has to cover it.
 
 ## Deploying to Vercel
 

@@ -9,7 +9,7 @@ import { COMPANION_LIMITS } from "@/lib/companion-config";
 import { DEFAULT_PLATFORM_POLICY } from "@/lib/usage";
 import { parseWav } from "@/lib/wav";
 import { setAiEnabledAction } from "@/server/actions/classrooms";
-import { count, createClassroom, createUser, enroll, getRequest, params, talkRequest, wavFile } from "./helpers";
+import { count, createClassroom, createUser, enroll, getRequest, params, setPlatformFeature, talkRequest, wavFile } from "./helpers";
 import { signInAs } from "./session-mock";
 
 afterEach(() => {
@@ -216,14 +216,17 @@ describe("POST /api/companion/talk — students", () => {
     expect(await count("learning_message")).toBe(0);
   });
 
-  it("stays off on a Vercel deployment until WEB_ROBOT_ENABLED=1", async () => {
+  it("is on by default on Vercel; the admin switch or WEB_ROBOT_ENABLED=0 turns it off", async () => {
     const { open, alice } = await scenario();
     signInAs(alice);
     process.env.VERCEL = "1";
+    expect((await talk(talkRequest({ classroomId: open.id, text: "x" }))).status).toBe(200);
+    await setPlatformFeature("webRobot", false);
     const off = await json(await talk(talkRequest({ classroomId: open.id, text: "x" })));
     expect([off.status, off.body.error.code]).toEqual([503, "FEATURE_DISABLED"]);
-    process.env.WEB_ROBOT_ENABLED = "1";
-    expect((await talk(talkRequest({ classroomId: open.id, text: "x" }))).status).toBe(200);
+    await setPlatformFeature("webRobot", true);
+    process.env.WEB_ROBOT_ENABLED = "0";
+    expect((await talk(talkRequest({ classroomId: open.id, text: "x" }))).status).toBe(503);
   });
 
   it("allows up to 120 s per request (Vercel Fluid compute)", () => {

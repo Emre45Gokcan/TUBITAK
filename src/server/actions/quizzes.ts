@@ -69,7 +69,7 @@ async function checkAssignment(tx: Executor, classroomId: string, assignmentId: 
 export async function createQuizAction(classroomId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const teacher = await requireRole("teacher");
   const values = formValues(formData, [...QUIZ_META_FIELDS]);
-  if (!miniAssessmentsEnabled()) return { error: DISABLED, values };
+  if (!(await miniAssessmentsEnabled())) return { error: DISABLED, values };
   if (!uuidSchema.safeParse(classroomId).success) return { error: "Sınıf bulunamadı.", values };
   const parsed = quizMetaSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
@@ -265,7 +265,7 @@ export async function moveQuizItemAction(_prev: ActionState, formData: FormData)
 export async function draftQuizItemsAction(quizId: string, revision: number, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const teacher = await requireRole("teacher");
   if (!uuidSchema.safeParse(quizId).success) return { error: NOT_FOUND };
-  if (!quizAiEnabled()) return { error: "Yapay zekâ yardımı bu ortamda kapalı." };
+  if (!(await quizAiEnabled())) return { error: "Yapay zekâ yardımı bu ortamda kapalı." };
   const counts = Object.fromEntries(QUIZ_ITEM_TYPES.map((t) => [t, Number(formData.get(`count.${t}`) ?? 0)])) as Record<QuizItemType, number>;
   const total = Object.values(counts).reduce((s, n) => s + n, 0);
   if (Object.values(counts).some((n) => !Number.isInteger(n) || n < 0 || n > 5) || total < 1 || total > QUIZ_LIMITS.draftMax) {
@@ -325,7 +325,7 @@ export async function publishQuizAction(_prev: ActionState, formData: FormData):
   const teacher = await requireRole("teacher");
   const quizId = uuidField(formData, "quizId");
   if (!quizId) return { error: NOT_FOUND };
-  if (!miniAssessmentsEnabled()) return { error: DISABLED };
+  if (!(await miniAssessmentsEnabled())) return { error: DISABLED };
   const revision = Number(formData.get("revision"));
   const result = await db.transaction(async (tx) => {
     const row = await lockOwnQuiz(tx, teacher.id, quizId);
@@ -418,7 +418,7 @@ export async function setQuizResultsReleasedAction(_prev: ActionState, formData:
  */
 export async function submitQuizAction(quizId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const student = await requireRole("student");
-  if (!miniAssessmentsEnabled()) return { error: DISABLED };
+  if (!(await miniAssessmentsEnabled())) return { error: DISABLED };
   if (!uuidSchema.safeParse(quizId).success) return { error: NOT_FOUND };
   const answered = uuidField(formData, "versionId");
   const form: Record<string, string> = {};
@@ -501,7 +501,7 @@ export async function requestScoreSuggestionsAction(_prev: ActionState, formData
   const teacher = await requireRole("teacher");
   const attemptId = uuidField(formData, "attemptId");
   if (!attemptId) return { error: "Deneme bulunamadı." };
-  if (!quizAiEnabled()) return { error: "Yapay zekâ yardımı bu ortamda kapalı." };
+  if (!(await quizAiEnabled())) return { error: "Yapay zekâ yardımı bu ortamda kapalı." };
   const row = await ownAttempt(db, teacher.id, attemptId);
   if (!row) return { error: "Deneme bulunamadı." };
   const responses = await db.select().from(quizResponse).where(eq(quizResponse.attemptId, attemptId));

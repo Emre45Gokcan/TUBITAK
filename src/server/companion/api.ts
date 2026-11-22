@@ -24,7 +24,7 @@ export function assertSameOrigin(request: Request) {
 /** Route Handler auth: the signed-in active user, or a JSON 401/403. Never a redirect, never a device token. */
 export async function requireApiUser(request: Request): Promise<CurrentUser> {
   assertSameOrigin(request);
-  if (!webRobotEnabled()) {
+  if (!(await webRobotEnabled())) {
     throw new RobotApiError(503, "FEATURE_DISABLED", "Web robotu bu ortamda henüz kullanıma açılmadı.");
   }
   const user = await getCurrentUser();

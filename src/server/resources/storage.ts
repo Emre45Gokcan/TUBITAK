@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { ResourceKind } from "@/lib/resources";
+import { platformFeatureOn } from "@/server/platform-features";
 import { vercelBlobObjectStore } from "@/server/storage/blob-store";
 import { type KeyRule, type ObjectStore, localObjectStore } from "@/server/storage/object-store";
 
@@ -44,13 +45,13 @@ export function resourceStorageConfigured(): boolean {
 }
 
 /**
- * Off on every Vercel deployment until RESOURCES_ENABLED=1 *and* a private Blob store are
- * configured there, so merging this changes nothing in production. Locally it is on. When off,
- * nothing can be uploaded and no assignment retrieves sources (its setting is kept).
+ * Needs resource storage (a private Blob store on Vercel) and the admin's platform switch, which is
+ * on until turned off (RESOURCES_ENABLED=0 forces it off). When off, nothing can be uploaded and no
+ * assignment retrieves sources (its setting is kept).
  */
-export function resourcesEnabled(): boolean {
+export async function resourcesEnabled(): Promise<boolean> {
   if (!resourceStorageConfigured()) return false;
-  return process.env.RESOURCES_ENABLED === "1" || !process.env.VERCEL;
+  return platformFeatureOn("resources");
 }
 
 let store: ObjectStore | undefined;

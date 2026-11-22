@@ -1,9 +1,12 @@
-// Phase 9A: with no feature variables set on a Vercel production deployment, every feature added
-// in Phases 1-8C is off, and every new database default is the safe one. Synthetic data only.
+// With no feature variables set on a Vercel production deployment, every platform feature is on
+// until an admin switches it off (/admin/ozellikler), a variable set to "0" forces a feature off,
+// and every class and assignment setting still starts at its safe default. Synthetic data only.
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
-import { assignment, classroom } from "@/db/schema";
+import { assignment, auditEvent, classroom } from "@/db/schema";
+import { DEFAULT_PLATFORM_FEATURES } from "@/lib/platform-features";
+import { setPlatformFeatureAction } from "@/server/actions/platform-features";
 import { agentPlatformAllowed, agentPlatformEnabled, getAgentPolicy } from "@/server/agent/config";
 import { claudePlannerEnabled } from "@/server/agent/run";
 import { assessmentsEnabled, personalizationAllowed } from "@/server/assessments/config";
@@ -13,7 +16,10 @@ import { transcriptAccessAllowed } from "@/server/privacy/config";
 import { miniAssessmentsEnabled, quizAiEnabled } from "@/server/quizzes/config";
 import { resourcesEnabled } from "@/server/resources/storage";
 import { aiMockEnabled } from "@/server/robot/mock";
+import { getPlatformFeatureSwitches } from "@/server/platform-features";
 import { getSafeguardingSettings } from "@/server/safeguarding/config";
+import { form } from "./agent-helpers";
+import { signInAs } from "./session-mock";
 import { count, createClassroom, createPublishedPersona, createUser } from "./helpers";
 
 const FEATURE_VARIABLES = [
@@ -40,6 +46,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  signInAs(null);
   for (const [key, value] of Object.entries(saved)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -47,32 +54,78 @@ afterEach(() => {
 });
 
 describe("a Vercel production deployment with no feature variables", () => {
-  it("has every Phase 1-8 feature gate off", () => {
+  it("has every platform feature on (the admin decides), except those that need storage it doesn't have", async () => {
+    expect(await getPlatformFeatureSwitches()).toEqual(DEFAULT_PLATFORM_FEATURES);
     expect({
-      webRobot: webRobotEnabled(),
-      transcripts: transcriptAccessAllowed(),
+      webRobot: await webRobotEnabled(),
+      transcripts: await transcriptAccessAllowed(),
       imageStorage: imageStorageConfigured(),
-      studentImages: studentImagesEnabled(),
-      assessments: assessmentsEnabled(),
-      personalization: personalizationAllowed(),
-      resources: resourcesEnabled(),
-      miniAssessments: miniAssessmentsEnabled(),
-      miniAssessmentAi: quizAiEnabled(),
-      agent: agentPlatformAllowed(),
+      studentImages: await studentImagesEnabled(),
+      assessments: await assessmentsEnabled(),
+      personalization: await personalizationAllowed(),
+      resources: await resourcesEnabled(),
+      miniAssessments: await miniAssessmentsEnabled(),
+      miniAssessmentAi: await quizAiEnabled(),
+      agent: await agentPlatformEnabled(),
       claudePlanner: claudePlannerEnabled(),
     }).toEqual({
-      webRobot: false,
-      transcripts: false,
+      webRobot: true,
+      transcripts: true,
       imageStorage: false,
       studentImages: false,
-      assessments: false,
-      personalization: false,
+      assessments: true,
+      personalization: true,
       resources: false,
-      miniAssessments: false,
-      miniAssessmentAi: false,
-      agent: false,
+      miniAssessments: true,
+      miniAssessmentAi: true,
+      agent: true,
       claudePlanner: false,
     });
+    // With a private Blob store configured, photos and resources follow the admin switch too.
+    process.env.IMAGE_STORAGE = "vercel-blob";
+    process.env.RESOURCE_STORAGE = "vercel-blob";
+    expect([await studentImagesEnabled(), await resourcesEnabled()]).toEqual([true, true]);
+  });
+
+  it("lets a deployment variable set to 0 force a feature off, whatever the admin chose", async () => {
+    process.env.WEB_ROBOT_ENABLED = "0";
+    process.env.ASSESSMENTS_ENABLED = "0";
+    process.env.AGENTIC_ENABLED = "0";
+    expect(await webRobotEnabled()).toBe(false);
+    expect(await assessmentsEnabled()).toBe(false);
+    expect(await personalizationAllowed()).toBe(false); // depends on assessments
+    expect(agentPlatformAllowed()).toBe(false);
+    expect(await agentPlatformEnabled()).toBe(false);
+  });
+
+  it("lets only an admin switch features, and the switch applies on the next check", async () => {
+    const admin = await createUser("admin");
+    const teacher = await createUser("teacher");
+    signInAs(teacher);
+    await expect(setPlatformFeatureAction({}, form({ feature: "webRobot", enabled: "false" }))).rejects.toThrow(/REDIRECT/);
+    expect(await webRobotEnabled()).toBe(true);
+
+    signInAs(admin);
+    expect((await setPlatformFeatureAction({}, form({ feature: "nope", enabled: "false" }))).error).toBeTruthy();
+    expect((await setPlatformFeatureAction({}, form({ feature: "webRobot", enabled: "false" }))).success).toBeTruthy();
+    expect((await setPlatformFeatureAction({}, form({ feature: "miniAssessmentAi", enabled: "false" }))).success).toBeTruthy();
+    expect((await setPlatformFeatureAction({}, form({ feature: "agentic", enabled: "false" }))).success).toBeTruthy();
+    expect(await webRobotEnabled()).toBe(false);
+    expect(await quizAiEnabled()).toBe(false);
+    expect(await miniAssessmentsEnabled()).toBe(true);
+    expect(await agentPlatformEnabled()).toBe(false);
+    expect((await getAgentPolicy()).studentRunsPerDay).toBe(40); // budgets untouched
+
+    expect((await setPlatformFeatureAction({}, form({ feature: "webRobot", enabled: "true" }))).success).toBeTruthy();
+    expect(await webRobotEnabled()).toBe(true);
+    expect(await quizAiEnabled()).toBe(false); // other switches kept
+
+    process.env.TRANSCRIPT_ACCESS_ENABLED = "0";
+    expect((await setPlatformFeatureAction({}, form({ feature: "transcriptAccess", enabled: "true" }))).error).toMatch(/TRANSCRIPT_ACCESS_ENABLED=0/);
+
+    const audits = await db.select().from(auditEvent).where(eq(auditEvent.action, "platform.feature_changed"));
+    expect(audits).toHaveLength(4);
+    expect(audits.find((a) => a.targetId === "agentic")?.details).toEqual({ from: true, to: false });
   });
 
   it("never uses mock AI in production, even if the variable is set by mistake", () => {
@@ -82,12 +135,8 @@ describe("a Vercel production deployment with no feature variables", () => {
     expect(aiMockEnabled()).toBe(true);
   });
 
-  it("needs two explicit steps for the agent and keeps the real planner off even then", async () => {
-    expect((await getAgentPolicy()).enabled).toBe(false);
-    expect(await agentPlatformEnabled()).toBe(false);
-    process.env.AGENTIC_ENABLED = "1";
-    expect(agentPlatformAllowed()).toBe(true);
-    expect(await agentPlatformEnabled()).toBe(false); // the admin's platform switch is still off
+  it("keeps the real Claude planner off unless explicitly set", async () => {
+    expect(claudePlannerEnabled()).toBe(false);
     process.env.AGENT_CLAUDE_PLANNER = "1";
     expect(claudePlannerEnabled()).toBe(true); // only when explicitly set (it is set nowhere)
   });

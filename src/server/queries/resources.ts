@@ -24,8 +24,8 @@ async function ownClassroom(teacherId: string, classroomId: string) {
   return room;
 }
 
-function gates() {
-  return { enabled: resourcesEnabled(), storageConfigured: resourceStorageConfigured() };
+async function gates() {
+  return { enabled: await resourcesEnabled(), storageConfigured: resourceStorageConfigured() };
 }
 
 /** Every resource of one of the teacher's classes, with how much it is used (counts only). */
@@ -73,7 +73,7 @@ export async function getResourceLibrary(classroomId: string) {
   const cited = new Map(citations.map((c) => [c.id, c.total]));
   return {
     classroom: room,
-    gates: gates(),
+    gates: await gates(),
     limits: RESOURCE_LIMITS,
     resources: resources.map((r) => ({ ...r, assignments: linked.get(r.id) ?? 0, citedLast30Days: cited.get(r.id) ?? 0 })),
   };
@@ -131,7 +131,7 @@ export async function getResourceDetail(classroomId: string, resourceId: string)
   };
   return {
     classroom: room,
-    gates: gates(),
+    gates: await gates(),
     resource: facts,
     chunks,
     usedBy: usedBy.map((a) => ({ ...a, status: assignmentStatus(a) })),
@@ -200,7 +200,7 @@ export async function getAssignmentSources(classroomId: string, assignmentId: st
   }
 
   return {
-    gates: gates(),
+    gates: await gates(),
     assignment: row,
     resources,
     selectedIds: selected.map((s) => s.id),

@@ -22,7 +22,7 @@ async function AgentAdmin() {
   const data = await getAgentAdministration();
   return (
     <div className="grid gap-6">
-      <PageHeader title="Öğretmen denetimli ajan" description="Platform anahtarı, günlük bütçeler ve karar başına sınırlar. Varsayılan: kapalı." />
+      <PageHeader title="Öğretmen denetimli ajan" description="Platform anahtarı, günlük bütçeler ve karar başına sınırlar. Anahtar varsayılan olarak açıktır; Özellikler sayfasından da değiştirilebilir." />
       <Alert>
         <ShieldCheckIcon />
         <AlertDescription>
@@ -34,7 +34,7 @@ async function AgentAdmin() {
       </Alert>
       {!data.deploymentAllowed && (
         <p className="text-sm text-muted-foreground" data-testid="agent-deployment-off">
-          Bu dağıtımda ajan kapalı (AGENTIC_ENABLED ayarlanmadı); anahtar açılamaz.
+          Bu dağıtımda ajan AGENTIC_ENABLED=0 ile kapatılmış; anahtar açılamaz.
         </p>
       )}
       <Card>

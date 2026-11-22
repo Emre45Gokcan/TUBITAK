@@ -42,7 +42,7 @@ test.describe("öğretmen ödevleri", () => {
     await page.getByRole("combobox", { name: "Sınıf düzeyi" }).selectOption("10");
     await page.getByRole("textbox", { name: "Konu (isteğe bağlı)" }).fill("Eğim");
     await page.getByLabel(/Teslim tarihi/).filter({ visible: true }).fill("2026-12-20T23:59");
-    await expect(page.getByRole("combobox", { name: "Persona sürümü" })).toHaveValue(fixture().assignmentPersona.versionId);
+    await expect(page.getByRole("combobox", { name: "Web robotunun personası" })).toHaveValue(fixture().assignmentPersona.versionId);
     await page.getByRole("combobox", { name: "İpucu sınırı" }).selectOption("1");
     await page.getByRole("combobox", { name: "Cevap açıklama politikası" }).selectOption("hints_only");
     await expect(page.getByText("Sunucu ipuçlarını sayamaz")).toBeVisible();
@@ -56,6 +56,25 @@ test.describe("öğretmen ödevleri", () => {
     await expect(page.getByText("Ödev yayımlandı.")).toBeVisible();
     await expect(heading).toContainText("Yayımlandı");
     await expect(page.getByTestId("assignment-audit")).toContainText("Oluşturuldu");
+  });
+
+  test("persona sayfasından bir sınıfa atar: ödev formu persona seçili açılır", async ({ page }) => {
+    const { assignmentPersona, classrooms } = fixture();
+    await page.goto(`/ogretmen/personalar/${assignmentPersona.id}`);
+    await expect(page.getByRole("heading", { name: "Web robotunda kullan" })).toBeVisible();
+    // The assignment created above is listed as a place where this persona is in use.
+    await expect(page.getByRole("link", { name: new RegExp(TITLE) })).toBeVisible();
+
+    await page
+      .locator(`a[href="/ogretmen/siniflar/${classrooms.math}/odevler/yeni?persona=${assignmentPersona.versionId}"]`)
+      .filter({ visible: true })
+      .click();
+    await expect(page.getByRole("heading", { name: "Yeni ödev", level: 1 })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Web robotunun personası" })).toHaveValue(assignmentPersona.versionId);
+    await expect(page.getByRole("link", { name: /Seçili personayı dene/ })).toHaveAttribute(
+      "href",
+      `/ogretmen/personalar/onizle?persona=version:${assignmentPersona.versionId}`,
+    );
   });
 
   test("öğrenci gibi önizler; önizleme hiçbir öğrenci kaydı oluşturmaz", async ({ page }) => {
@@ -152,7 +171,7 @@ test.describe("persona sürümü değişikliği", () => {
 
     // The teacher explicitly switches the assignment to version 2.
     await teacher.getByRole("link", { name: "Düzenle" }).click();
-    await teacher.getByRole("combobox", { name: "Persona sürümü" }).selectOption({ label: `${name} · sürüm 2 (en yeni)` });
+    await teacher.getByRole("combobox", { name: "Web robotunun personası" }).selectOption({ label: `${name} · sürüm 2 (en yeni)` });
     await teacher.getByRole("button", { name: "Kaydet", exact: true }).click();
     await expect(assignedPersona(teacher)).toContainText("sürüm 2");
     await expect(teacher.getByTestId("assignment-audit").filter({ visible: true })).toContainText("Düzenlendi (revizyon 2): Persona sürümü");

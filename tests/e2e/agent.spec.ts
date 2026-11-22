@@ -2,7 +2,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { BASE_URL } from "../../playwright.config";
 import { fixture, insertAssignment, insertClassroom, storageState } from "./support";
 
-// Phase 8A: the admin opens the platform switch, the teacher switches the agent on for a class and
+// Phase 8A: the admin saves the platform switch on, the teacher switches the agent on for a class and
 // configures one assignment, previews it (with the decision explanation), a student chats, the
 // teacher reads the decision log and stops the agent at once. Mock AI only. Runs in order.
 test.describe.configure({ mode: "serial" });
@@ -27,11 +27,10 @@ test.beforeAll(async () => {
 test.describe("yönetici", () => {
   test.use({ storageState: storageState("admin") });
 
-  test("platform anahtarını açar (varsayılan kapalı)", async ({ page }) => {
+  test("platform anahtarını açık kaydeder (varsayılan açık; önceki bir spec kapatmış olabilir)", async ({ page }) => {
     await page.goto("/admin/ajan");
     const form = visible(page, "agent-policy-form");
     const toggle = form.getByRole("checkbox", { name: /platformda kullanıma aç/ });
-    await expect(toggle).not.toBeChecked();
     await toggle.check();
     await form.getByRole("button", { name: "Kaydet" }).click();
     await expect(page.getByText(/platformda açıldı/).first()).toBeVisible();
@@ -43,9 +42,9 @@ test.describe("öğretmen", () => {
 
   test("sınıfta açar, ödevi yapılandırır ve önizlemede karar açıklamasını görür", async ({ page }) => {
     await page.goto(`/ogretmen/siniflar/${classroomId}/kontrol`);
-    await expect(visible(page, "agent-gate")).toContainText("Açık");
     await page.getByRole("button", { name: "Ajanı sınıfta aç" }).click();
     await expect(visible(page, "classroom-agent-status")).toContainText("Açık");
+    await page.getByRole("tab", { name: /Ödevler/ }).click();
     await expect(page.getByTestId(`assignment-row-${assignmentId}`).getByTestId("assignment-agent")).toContainText("Yapılandırılmadı");
 
     await page.goto(assignmentPage());

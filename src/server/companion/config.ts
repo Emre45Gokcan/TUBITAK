@@ -1,14 +1,14 @@
 import "server-only";
 import { DEFAULT_ROBOT_MODEL, DEFAULT_ROBOT_VOICE, ROBOT_EMOTIONS } from "@/lib/robot-config";
+import { platformFeatureOn } from "@/server/platform-features";
 import type { TurnConfig } from "@/server/robot/turn";
 
 /**
- * Off on every Vercel deployment until WEB_ROBOT_ENABLED=1 is set there, so merging this code
- * changes nothing in production. Locally (no VERCEL variable) it is always available.
- * Even when on, each class stays closed until its teacher opens it.
+ * Platform switch: on until an admin turns it off (/admin/ozellikler); WEB_ROBOT_ENABLED=0 forces
+ * it off on a deployment. Even when on, each class stays closed until its teacher opens it.
  */
-export function webRobotEnabled(): boolean {
-  return process.env.WEB_ROBOT_ENABLED === "1" || !process.env.VERCEL;
+export async function webRobotEnabled(): Promise<boolean> {
+  return platformFeatureOn("webRobot");
 }
 
 /** Phase 1 uses one fixed study-companion personality; personas replace it in Phase 2. */

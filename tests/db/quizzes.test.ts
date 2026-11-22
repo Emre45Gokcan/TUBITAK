@@ -33,7 +33,7 @@ import {
 import { runRetentionCleanup } from "@/server/privacy/retention";
 import { getAttemptForReview, getStudentQuiz, getTeacherQuiz, listStudentQuizzes, listTeacherQuizzes } from "@/server/queries/quizzes";
 import type { CurrentUser } from "@/server/session";
-import { count, createClassroom, createPublishedPersona, createUser, daysAgo, enroll, getRequest, redirectedTo } from "./helpers";
+import { count, createClassroom, createPublishedPersona, createUser, daysAgo, enroll, getRequest, redirectedTo, setPlatformFeature } from "./helpers";
 import { signInAs } from "./session-mock";
 
 afterEach(() => {
@@ -404,9 +404,8 @@ describe("AI-drafted questions", () => {
     // AI help is metered as the teacher's own use, not the students'.
     expect(await db.select({ purpose: usageEvent.purpose, userId: usageEvent.userId }).from(usageEvent)).toEqual([{ purpose: "assessment", userId: s.teacher.id }]);
 
-    // Off on Vercel until the platform enables it.
-    process.env.VERCEL = "1";
-    process.env.MINI_ASSESSMENTS_ENABLED = "1";
+    // Off once an admin switches it off.
+    await setPlatformFeature("miniAssessmentAi", false);
     expect((await draftQuizItemsAction(quizId, await revisionOf(quizId), {}, form(counts))).error).toMatch(/kapalı/);
   });
 });

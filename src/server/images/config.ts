@@ -1,5 +1,6 @@
 import "server-only";
 import path from "node:path";
+import { platformFeatureOn } from "@/server/platform-features";
 import { vercelBlobImageStore } from "./blob-store";
 import { type ImageStore, localImageStore } from "./store";
 
@@ -23,13 +24,13 @@ export function imageStorageConfigured(): boolean {
 }
 
 /**
- * Off on every Vercel deployment until STUDENT_IMAGES_ENABLED=1 *and* a private Blob store are
- * configured there, so merging this code changes nothing in production. Locally it is on.
- * Even when on, students can only send photos in assignments whose teacher allowed it.
+ * Needs image storage (a private Blob store on Vercel) and the admin's platform switch, which is on
+ * until turned off (STUDENT_IMAGES_ENABLED=0 forces it off). Even when on, students can only send
+ * photos in assignments whose teacher allowed it.
  */
-export function studentImagesEnabled(): boolean {
+export async function studentImagesEnabled(): Promise<boolean> {
   if (!imageStorageConfigured()) return false;
-  return process.env.STUDENT_IMAGES_ENABLED === "1" || !process.env.VERCEL;
+  return platformFeatureOn("studentImages");
 }
 
 let store: ImageStore | undefined;

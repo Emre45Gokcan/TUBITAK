@@ -40,7 +40,7 @@ async function AssignmentPreview({ params }: Pick<PageProps<"/ogretmen/siniflar/
           {a.imagesEnabled ? " Bu ödevde fotoğraf gönderilebilir; deneme fotoğrafı ekleyebilirsiniz." : " Bu ödevde fotoğraf kapalı."}
         </AlertDescription>
       </Alert>
-      {webRobotEnabled() ? (
+      {(await webRobotEnabled()) ? (
         <CompanionChat
           mode="preview"
           classroomId={classroom.id}
@@ -48,7 +48,7 @@ async function AssignmentPreview({ params }: Pick<PageProps<"/ogretmen/siniflar/
           look={persona.character.avatar}
           initialSessionId={null}
           initialMessages={[]}
-          imagesAllowed={a.imagesEnabled && studentImagesEnabled()}
+          imagesAllowed={a.imagesEnabled && (await studentImagesEnabled())}
         />
       ) : (
         <p className="text-sm text-muted-foreground">Web robotu bu ortamda henüz kullanıma açılmadı.</p>

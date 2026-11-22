@@ -107,7 +107,7 @@ test.describe("öğretmen personaları", () => {
     await expect(picker).toHaveValue("default");
     await expect(picker.locator("option", { hasText: `${NAME} (sürüm 2, yayımlanan)` })).toHaveCount(1);
     await expect(picker.locator("option", { hasText: `${NAME} (sürüm 1)` })).toHaveCount(1);
-    await expect(page.getByText("Öğrenciler şu an varsayılan çalışma robotuyla")).toBeVisible();
+    await expect(page.getByText("Genel sohbette öğrenciler varsayılan çalışma")).toBeVisible();
   });
 
   test("kopyalar ve arşivler; arşivlenen persona düzenlenemez", async ({ page }) => {

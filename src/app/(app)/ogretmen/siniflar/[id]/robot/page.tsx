@@ -45,8 +45,8 @@ async function RobotPreview({ params }: Pick<PageProps<"/ogretmen/siniflar/[id]/
         <EyeIcon />
         <AlertTitle>Önizleme modu</AlertTitle>
         <AlertDescription>
-          Öğrencilerin göreceği robotu ya da bir personayı deneyin. Öğrenciler şu an varsayılan çalışma robotuyla
-          konuşur; personaları ödevlere bağlamak sonraki aşamada gelecek. Önizleme mesajları kaydedilmez ve öğrenci
+          Öğrencilerin göreceği robotu ya da bir personayı deneyin. Genel sohbette öğrenciler varsayılan çalışma
+          robotuyla konuşur; bir ödevde ise robot, o ödeve bağladığınız personayla konuşur. Önizleme mesajları kaydedilmez ve öğrenci
           verisine yazılmaz; sayfayı yenileyince konuşma silinir. Sesli yanıt açıksa ses dosyası yalnızca 10 dakika
           dinlenebilir.
         </AlertDescription>

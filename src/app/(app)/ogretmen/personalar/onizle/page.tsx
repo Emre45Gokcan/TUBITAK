@@ -41,13 +41,13 @@ export default function PersonaSandboxPage({ searchParams }: PageProps<"/ogretme
 async function Sandbox({ searchParams }: Pick<PageProps<"/ogretmen/personalar/onizle">, "searchParams">) {
   const viewer = await requireRole("teacher");
   const { persona } = await searchParams;
-  if (!webRobotEnabled()) {
+  if (!(await webRobotEnabled())) {
     return <p className="text-sm text-muted-foreground">Web robotu bu ortamda henüz kullanıma açılmadı.</p>;
   }
   const options = await listPreviewOptions(viewer);
   const initialRef = typeof persona === "string" ? persona : "default";
   // Keyed: opening the sandbox for another persona must not keep the previous selection.
   return (
-    <PersonaPreview key={initialRef} options={options} initialRef={initialRef} imagesAllowed={studentImagesEnabled()} />
+    <PersonaPreview key={initialRef} options={options} initialRef={initialRef} imagesAllowed={(await studentImagesEnabled())} />
   );
 }

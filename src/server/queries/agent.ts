@@ -75,12 +75,12 @@ export async function getAssignmentAgent(classroomId: string, assignmentId: stri
   const teaching = effectiveTeaching(personaConfigSchema.parse(row.personaConfig).teaching, assignmentPolicySchema.parse(row.policy));
   const prerequisites: Record<ConfigurableTool, { ok: boolean; note: string }> = {
     resources_search: {
-      ok: resourcesEnabled() && row.sourcesMode !== "off",
-      note: row.sourcesMode === "off" ? "ödevin kaynak kullanımı kapalı" : resourcesEnabled() ? "hazır" : "ders kaynakları bu ortamda kapalı",
+      ok: (await resourcesEnabled()) && row.sourcesMode !== "off",
+      note: row.sourcesMode === "off" ? "ödevin kaynak kullanımı kapalı" : await resourcesEnabled() ? "hazır" : "ders kaynakları bu ortamda kapalı",
     },
     performance_summary: {
-      ok: personalizationAllowed() && row.personalizationEnabled && row.personalization === "topic",
-      note: !personalizationAllowed()
+      ok: (await personalizationAllowed()) && row.personalizationEnabled && row.personalization === "topic",
+      note: !(await personalizationAllowed())
         ? "kişiselleştirme platformda kapalı"
         : !row.personalizationEnabled
           ? "sınıfın kişiselleştirme ayarı kapalı"
@@ -88,7 +88,7 @@ export async function getAssignmentAgent(classroomId: string, assignmentId: stri
             ? "ödevin kişiselleştirme ayarı kapalı"
             : "hazır",
     },
-    quizzes_available: { ok: miniAssessmentsEnabled(), note: miniAssessmentsEnabled() ? "hazır" : "mini değerlendirmeler bu ortamda kapalı" },
+    quizzes_available: { ok: await miniAssessmentsEnabled(), note: await miniAssessmentsEnabled() ? "hazır" : "mini değerlendirmeler bu ortamda kapalı" },
   };
 
   const [decisions, [totals], recommendations] = await Promise.all([

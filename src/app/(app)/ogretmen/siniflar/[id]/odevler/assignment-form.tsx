@@ -1,8 +1,8 @@
 "use client";
 
-import { ImageIcon, InfoIcon, SparklesIcon } from "lucide-react";
+import { ExternalLinkIcon, ImageIcon, InfoIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useId } from "react";
+import { useActionState, useId, useState } from "react";
 import { Field, FieldError } from "@/components/forms/field";
 import { FormAlert } from "@/components/forms/form-alert";
 import { NativeSelect } from "@/components/forms/native-select";
@@ -65,7 +65,17 @@ function TextArea({ id, name, label, value, errors, rows, maxLength, hint }: Fie
   );
 }
 
-function Select({ id, name, label, value, errors, options }: FieldProps & { options: { value: string; label: string }[] }) {
+function Select({
+  id,
+  name,
+  label,
+  value,
+  errors,
+  options,
+  hint,
+  onChange,
+}: FieldProps & { options: { value: string; label: string }[]; hint?: string; onChange?: (value: string) => void }) {
+  const invalid = Boolean(errors?.length);
   return (
     <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -74,7 +84,9 @@ function Select({ id, name, label, value, errors, options }: FieldProps & { opti
         id={id}
         name={name}
         defaultValue={value}
-        aria-invalid={errors?.length ? true : undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        onChange={onChange ? (event) => onChange(event.target.value) : undefined}
         className="w-full min-w-0"
       >
         {options.map((o) => (
@@ -83,6 +95,11 @@ function Select({ id, name, label, value, errors, options }: FieldProps & { opti
           </option>
         ))}
       </NativeSelect>
+      {hint && !invalid && (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
       <FieldError id={`${id}-error`} errors={errors} />
     </div>
   );
@@ -97,6 +114,9 @@ export function AssignmentForm({ action, defaults, versions, submitLabel, cancel
   const v = state.values ?? defaults;
   const e = state.fieldErrors ?? {};
   const field = (name: string) => ({ id: id(name), name, value: v[name] ?? "", errors: e[name] });
+  // Tracks the persona select so "preview" opens the version that is selected right now.
+  const [chosenVersion, setChosenVersion] = useState(v.personaVersionId ?? "");
+  const previewVersion = versions.some((o) => o.id === chosenVersion) ? chosenVersion : versions[0]?.id;
 
   return (
     <form action={formAction} className="grid gap-6" noValidate>
@@ -147,7 +167,29 @@ export function AssignmentForm({ action, defaults, versions, submitLabel, cancel
               sayfasında hazır bir personayı kopyalayıp yayımlayın.
             </p>
           ) : (
-            <Select {...field("personaVersionId")} label="Persona sürümü" options={versions.map((o) => ({ value: o.id, label: o.label }))} />
+            <div className="grid gap-2">
+              <Select
+                {...field("personaVersionId")}
+                label="Web robotunun personası"
+                hint="Öğrenciler bu ödevin sayfasında robotu açınca robot bu persona sürümüyle konuşur."
+                options={versions.map((o) => ({ value: o.id, label: o.label }))}
+                onChange={setChosenVersion}
+              />
+              {previewVersion && (
+                <div>
+                  <Link
+                    href={`/ogretmen/personalar/onizle?persona=version:${previewVersion}`}
+                    target="_blank"
+                    rel="noopener"
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <ExternalLinkIcon aria-hidden />
+                    Seçili personayı dene
+                    <span className="sr-only"> (yeni sekmede açılır; bu form kaybolmaz)</span>
+                  </Link>
+                </div>
+              )}
+            </div>
           )}
           <div className="grid gap-4 sm:grid-cols-3">
             <Select

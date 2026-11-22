@@ -118,8 +118,9 @@ test.describe("öğretmen (dosya değiştirme ve kontrol merkezi)", () => {
     await expect(visible(page, "resource-chunks")).not.toContainText("Snell");
 
     await page.goto(`/ogretmen/siniflar/${classroomId}/kontrol`);
-    await expect(visible(page, "resources-gate")).toContainText("Açık");
+    await page.getByRole("tab", { name: /Ödevler/ }).click();
     await expect(page.getByTestId(`assignment-row-${assignmentId}`).getByTestId("assignment-sources")).toContainText("1 kaynak");
+    await page.getByRole("tab", { name: "Kaynaklar ve destek" }).click();
     await expect(visible(page, "resource-summary")).toContainText("1 etkin kaynak");
   });
 });

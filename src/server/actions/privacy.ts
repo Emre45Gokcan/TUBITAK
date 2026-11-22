@@ -51,7 +51,7 @@ export async function reviewResponseAction(_prev: ActionState, formData: FormDat
     note: String(formData.get("note") ?? ""),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz değerlendirme." };
-  if (!transcriptAccessAllowed()) return { error: "Konuşma metinlerine erişim bu ortamda kapalı." };
+  if (!(await transcriptAccessAllowed())) return { error: "Konuşma metinlerine erişim bu ortamda kapalı." };
 
   const [message] = await db
     .select({ id: learningMessage.id })

@@ -139,7 +139,7 @@ export const DEFAULT_AGENT_CONFIG: AgentConfig = { tools: [], strategies: ["socr
 
 /**
  * The platform switch, daily run budgets and per-run caps (admin; stored in platform_setting
- * "agentic"). Off by default. Per-run caps stop a decision whose planning would use more tokens
+ * "agentic"). The switch is on until an admin turns it off. Per-run caps stop a decision whose planning would use more tokens
  * or (estimated) cost than allowed; the turn then falls back to the fixed persona.
  */
 export type AgentPolicy = {
@@ -149,7 +149,7 @@ export type AgentPolicy = {
   maxRunTokens: number;
   maxRunCostUsd: number;
 };
-export const DEFAULT_AGENT_POLICY: AgentPolicy = { enabled: false, studentRunsPerDay: 40, classRunsPerDay: 400, maxRunTokens: 8000, maxRunCostUsd: 0.02 };
+export const DEFAULT_AGENT_POLICY: AgentPolicy = { enabled: true, studentRunsPerDay: 40, classRunsPerDay: 400, maxRunTokens: 8000, maxRunCostUsd: 0.02 };
 export const AGENT_POLICY_BOUNDS = {
   studentRunsPerDay: { min: 1, max: 100 },
   classRunsPerDay: { min: 1, max: 2000 },
@@ -165,7 +165,7 @@ export function normalizeAgentPolicy(raw: unknown): AgentPolicy {
     return typeof n === "number" && Number.isFinite(n) && (!integer || Number.isInteger(n)) && n >= min && n <= max ? n : DEFAULT_AGENT_POLICY[key];
   };
   return {
-    enabled: value.enabled === true,
+    enabled: value.enabled !== false,
     studentRunsPerDay: bounded("studentRunsPerDay", true),
     classRunsPerDay: bounded("classRunsPerDay", true),
     maxRunTokens: bounded("maxRunTokens", true),

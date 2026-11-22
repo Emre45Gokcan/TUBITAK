@@ -26,14 +26,14 @@ test.beforeAll(async () => {
 test.describe("öğretmen", () => {
   test.use({ storageState: storageState("teacher") });
 
-  test("kontrol merkezini açar, platform kararlarını görür ve ödev sohbetini kapatır", async ({ page }) => {
+  test("kontrol merkezini açar, platform ayarlarını görmez ve ödev sohbetini kapatır", async ({ page }) => {
     await page.goto(`/ogretmen/siniflar/${classroomId}`);
     await page.getByRole("link", { name: "Kontrol merkezini aç" }).click();
     await expect(page.getByRole("heading", { name: "Yapay zekâ kontrol merkezi", level: 1 })).toBeVisible();
-    const gates = page.getByTestId("platform-gates").filter({ visible: true });
-    await expect(gates).toContainText("Konuşma metinlerine erişim");
-    await expect(page.getByTestId("transcript-status").filter({ visible: true })).toContainText("yönetici onayı gerekir");
+    // Platform switches belong to admins (/admin/ozellikler); teachers don't see them here.
+    await expect(page.getByText("Platform ve yönetici kararları")).toHaveCount(0);
 
+    await page.getByRole("tab", { name: /Ödevler/ }).click();
     const row = page.getByTestId(`assignment-row-${assignmentId}`);
     await row.getByTestId("assignment-chat").getByRole("button", { name: "Kapat" }).click();
     await expect(row.getByTestId("assignment-chat")).toContainText("Kapalı");
@@ -59,10 +59,12 @@ test.describe("öğretmen (sınırlar)", () => {
 
   test("sohbeti yeniden açar ve öğrenci başına günlük mesajı 1'e indirir", async ({ page }) => {
     await page.goto(center());
+    await page.getByRole("tab", { name: /Ödevler/ }).click();
     const row = page.getByTestId(`assignment-row-${assignmentId}`);
     await row.getByTestId("assignment-chat").getByRole("button", { name: "Aç" }).click();
     await expect(row.getByTestId("assignment-chat")).toContainText("Açık");
 
+    await page.getByRole("tab", { name: "Kullanım ve sınırlar" }).click();
     const limits = region(page, "Sınıfın sınırlarını ayarla");
     await limits.getByLabel("Öğrenci başına günlük mesaj").fill("1");
     await limits.getByRole("button", { name: "Sınırları kaydet" }).click();
@@ -87,11 +89,12 @@ test.describe("öğretmen ve yönetici (artış talebi)", () => {
   test("öğretmen ölçülen kullanımı ve tahmini maliyeti görür, daha yüksek sınır ister; yönetici onaylar", async ({ browser }) => {
     const teacher = await (await browser.newContext({ storageState: storageState("teacher") })).newPage();
     await teacher.goto(center());
+    await teacher.getByRole("tab", { name: "Kullanım ve sınırlar" }).click();
     const measured = teacher.getByTestId("measured-usage").filter({ visible: true });
     // One answered message today; the turn refused over budget was not recorded.
     await expect(measured.getByRole("row", { name: /^Mesaj/ }).getByRole("cell").nth(1)).toHaveText("1");
     await expect(teacher.getByTestId("estimated-cost").filter({ visible: true })).toContainText("~");
-    await expect(teacher.getByText("sağlayıcı faturası değildir").first()).toBeVisible();
+    await expect(teacher.getByText("sağlayıcı faturası değildir").filter({ visible: true }).first()).toBeVisible();
 
     const request = region(teacher, "Daha yüksek sınır iste");
     await request.getByLabel("Sınıf için günlük mesaj").fill("800");

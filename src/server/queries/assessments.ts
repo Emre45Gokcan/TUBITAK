@@ -117,8 +117,8 @@ export async function getAssessmentOverview(classroomId: string, filter: { subje
 
   return {
     classroom: room,
-    enabled: assessmentsEnabled(),
-    personalizationGate: personalizationAllowed(),
+    enabled: await assessmentsEnabled(),
+    personalizationGate: await personalizationAllowed(),
     retentionDays: room.assessmentRetentionDays ?? defaultAssessmentRetentionDays(),
     subjects,
     subject: results === all ? null : filter.subject!,
@@ -229,7 +229,7 @@ export async function getStudentAssessmentProfile(classroomId: string, studentId
   return {
     classroom: room,
     student,
-    personalizationGate: personalizationAllowed(),
+    personalizationGate: await personalizationAllowed(),
     topics: [...groups.values()]
       .sort((a, b) => a.subject.localeCompare(b.subject) || a.topic.localeCompare(b.topic, "tr"))
       .map((g) => ({
@@ -261,7 +261,7 @@ export async function getPersonalizationPreview(
   const students = await classRoster(room.id);
   const chosen = students.find((s) => s.id === studentId) ?? null;
   return {
-    gate: personalizationAllowed(),
+    gate: await personalizationAllowed(),
     classEnabled: room.personalizationEnabled,
     mode: a.personalization,
     students,

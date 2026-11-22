@@ -52,7 +52,7 @@ async function scopeFor(who: CurrentUser, s: { room: { id: string }; task: { id:
 }
 
 describe("switches", () => {
-  it("are all off by default; each level and the teacher's explicit configuration are required", async () => {
+  it("are off by default below the platform; each level and the teacher's explicit configuration are required", async () => {
     const s = await scenario();
     expect(await agentActiveFor(s.room.id, s.task.id)).toBe(false);
     let turn = await ask(s.a, s);
@@ -81,8 +81,8 @@ describe("switches", () => {
     await expect(getAssignmentAgent(s.room.id, s.task.id)).rejects.toThrow();
     signInAs(s.teacher);
     await expect(updateAgentPolicyAction({}, form({ enabled: "on", studentRunsPerDay: "1", classRunsPerDay: "1" }))).rejects.toThrow(/REDIRECT/);
-    // Off on Vercel until the deployment allows it.
-    process.env.VERCEL = "1";
+    // The deployment variable can force it off; the admin can't switch it back on then.
+    process.env.AGENTIC_ENABLED = "0";
     expect((await enablePlatform(s.admin)).error).toMatch(/AGENTIC_ENABLED/);
   });
 

@@ -55,18 +55,20 @@ select id, created_at from drizzle.__drizzle_migrations order by created_at;
 - [ ] **Already set and unchanged:** `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`,
       `BETTER_AUTH_URL`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and e-mail settings (`RESEND_API_KEY`,
       `EMAIL_FROM`).
-- [ ] **Leave unset for the first deploy:**
+- [ ] **Feature variables are emergency stops only.** Platform features are **on by default** and
+      admins switch them at `/admin/ozellikler`. Leave these unset unless you want to force a feature
+      off on the deployment with `=0` (the admin then can't switch it on):
   - `WEB_ROBOT_ENABLED`
   - `TRANSCRIPT_ACCESS_ENABLED`
   - `STUDENT_IMAGES_ENABLED`
-  - `IMAGE_STORAGE`
   - `ASSESSMENTS_ENABLED`
   - `PERSONALIZATION_ENABLED`
   - `RESOURCES_ENABLED`
-  - `RESOURCE_STORAGE`
   - `MINI_ASSESSMENTS_ENABLED`
   - `MINI_ASSESSMENT_AI_ENABLED`
   - `AGENTIC_ENABLED`
+- [ ] **Storage:** photos and resources stay off until `IMAGE_STORAGE=vercel-blob` /
+      `RESOURCE_STORAGE=vercel-blob` point at a **private** Blob store.
 - [ ] **Never set in production:**
   - `AGENT_CLAUDE_PLANNER`: real Claude planning stays off.
   - `ROBOT_AI_MOCK`: it is ignored in production anyway.
@@ -102,16 +104,16 @@ ENV_FILE=.env.production.local npm run db:migrate
 - [ ] The build succeeds.
 - [ ] The deployment is live on the production domain.
 
-## 6. Smoke checks (every new feature still off)
+## 6. Smoke checks
 
 - [ ] **Sign-in:** synthetic admin, teacher and student accounts can sign in. Each lands on its home
       page; a pending teacher sees the waiting page.
 - [ ] **Existing classes:** classes, join codes and enrollment work as before.
 - [ ] **Physical robot:** a heartbeat and one spoken conversation work, and the dashboard shows it
       online. This step makes paid AI calls; one short conversation is enough.
-- [ ] **New admin pages load:** `/admin/kullanim`, `/admin/ajan` (platform switch off),
+- [ ] **New admin pages load:** `/admin/ozellikler` (every switch on unless forced off), `/admin/kullanim`, `/admin/ajan`,
       `/admin/guvenlik` (human review off), `/admin/arastirma`.
-- [ ] **The web robot is unavailable** to students and the assignment chat is off (the robot is gated).
+- [ ] **Class switches are off:** a new class keeps the web robot off until its teacher opens it.
 - [ ] **Security headers present:** `curl -sI https://<domain>/giris` shows `x-frame-options: DENY`,
       `content-security-policy: frame-ancestors 'none'`, `x-content-type-options: nosniff`.
 - [ ] **Logs are clean:** Vercel → Logs shows no new errors.
@@ -133,19 +135,23 @@ Turn on one feature at a time, test it, and turn it off again if you're not cont
 production every AI feature makes **real, paid calls** (mock AI is disabled there). Before you start,
 set spending limits at Anthropic and OpenAI and keep the platform budgets low (`/admin/kullanim`).
 
-| Feature | Environment variable(s) | In-app switches | Notes |
+Platform switches are at `/admin/ozellikler` (admins only, on by default, effective at once). Below
+them each feature still needs its class and assignment switches, which start off.
+
+| Feature | Platform switch also needs | In-app switches below the platform | Notes |
 |---|---|---|---|
-| Web robot (1), persona previews (2), assignment chat (3) | `WEB_ROBOT_ENABLED=1` | The teacher turns on the class robot; assignments are published, with chat on | Paid: Claude replies, plus OpenAI speech if voice is used |
-| Teacher dashboard (4) | (none) | — | Transcripts additionally need `TRANSCRIPT_ACCESS_ENABLED=1`, plus the admin's class switch with a basis |
-| Student photos (5) | `STUDENT_IMAGES_ENABLED=1`, `IMAGE_STORAGE=vercel-blob` | The assignment allows photos | Needs a **private** Vercel Blob store connected first; Blob usage is billed |
-| Excel imports (6) | `ASSESSMENTS_ENABLED=1` | — | Personalization additionally needs `PERSONALIZATION_ENABLED=1`, the class switch and the assignment setting |
-| Control center and budgets (7A) | (none, live) | — | Applies to the web robot only |
-| Teacher resources (7B) | `RESOURCES_ENABLED=1`, `RESOURCE_STORAGE=vercel-blob` | The assignment's source setting | Needs the Blob store; Vercel caps uploads at 4.5 MB (the app allows 5 MB for PDFs) |
-| Mini assessments (7C) | `MINI_ASSESSMENTS_ENABLED=1` | — | AI drafts and score suggestions additionally need `MINI_ASSESSMENT_AI_ENABLED=1` (paid) |
-| Agentic support (8A/8B) | `AGENTIC_ENABLED=1` (plus the web robot) | `/admin/ajan` platform switch → class switch → assignment configuration | Rule-based planner only (no extra AI call); safe replies are active with the web robot |
+| Web robot (1), persona previews (2), assignment chat (3) | — | The teacher turns on the class robot; assignments are published, with chat on | Paid: Claude replies, plus OpenAI speech if voice is used |
+| Teacher dashboard (4) | — | — | Transcripts additionally need the *Konuşma metinlerine erişim* switch, plus the admin's class switch with a basis |
+| Student photos (5) | `IMAGE_STORAGE=vercel-blob` | The assignment allows photos | Needs a **private** Vercel Blob store connected first; Blob usage is billed |
+| Excel imports (6) | — | — | Personalization additionally needs its platform switch, the class switch and the assignment setting |
+| Control center and budgets (7A) | — | — | Applies to the web robot only |
+| Teacher resources (7B) | `RESOURCE_STORAGE=vercel-blob` | The assignment's source setting | Needs the Blob store; Vercel caps uploads at 4.5 MB (the app allows 5 MB for PDFs) |
+| Mini assessments (7C) | — | — | AI drafts and score suggestions have their own platform switch (paid) |
+| Agentic support (8A/8B) | the web robot | class switch → assignment configuration (budgets at `/admin/ajan`) | Rule-based planner only (no extra AI call); safe replies are active with the web robot |
 | Evaluation dashboard (8C) | (none) | The researcher role, plus a grant at `/admin/arastirma` | Synthetic data only; no AI calls |
 
-Changing an environment variable needs a **redeploy** to take effect.
+Admin switches apply at once. Changing an environment variable (an `=0` stop or storage) needs a
+**redeploy** to take effect.
 
 ## 9. After testing
 

@@ -31,19 +31,7 @@ import { runRetentionCleanup } from "@/server/privacy/retention";
 import { RobotApiError } from "@/server/robot/errors";
 import { aiProviders } from "@/server/robot/providers";
 import type { CurrentUser } from "@/server/session";
-import {
-  count,
-  createClassroom,
-  createPublishedPersona,
-  createUser,
-  daysAgo,
-  enroll,
-  getRequest,
-  params,
-  redirectedTo,
-  talkRequest,
-  wavFile,
-} from "./helpers";
+import { count, createClassroom, createPublishedPersona, createUser, daysAgo, enroll, getRequest, params, redirectedTo, setPlatformFeature, talkRequest, wavFile } from "./helpers";
 import { signInAs } from "./session-mock";
 
 afterEach(() => {
@@ -231,13 +219,16 @@ describe("sending a photo (student, assignment with photos allowed)", () => {
     expect(await storedFiles()).toEqual([]);
   });
 
-  it("is off on Vercel until a private Blob store and STUDENT_IMAGES_ENABLED=1 are configured", async () => {
+  it("is off on Vercel without a private Blob store, when an admin switches it off and when STUDENT_IMAGES_ENABLED=0", async () => {
     const s = await scenario();
-    process.env.VERCEL = "1";
-    process.env.WEB_ROBOT_ENABLED = "1";
     const fields = async () => ({ classroomId: s.room.id, assignmentId: s.assignment.id, image: await photo() });
+    process.env.VERCEL = "1";
     expect((await send(s.student, await fields())).body.error.code).toBe("IMAGES_DISABLED");
-    process.env.IMAGE_STORAGE = "vercel-blob";
+    delete process.env.VERCEL;
+    await setPlatformFeature("studentImages", false);
+    expect((await send(s.student, await fields())).body.error.code).toBe("IMAGES_DISABLED");
+    await setPlatformFeature("studentImages", true);
+    process.env.STUDENT_IMAGES_ENABLED = "0";
     expect((await send(s.student, await fields())).body.error.code).toBe("IMAGES_DISABLED");
     expect(await count("student_image")).toBe(0);
   });

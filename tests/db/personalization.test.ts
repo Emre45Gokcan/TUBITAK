@@ -13,7 +13,7 @@ import { getStudentAssignment } from "@/server/queries/assignments";
 import { getTranscript } from "@/server/queries/privacy";
 import { aiProviders } from "@/server/robot/providers";
 import type { CurrentUser } from "@/server/session";
-import { count, createClassroom, createPublishedPersona, createUser, daysAgo, enroll, talkRequest } from "./helpers";
+import { count, createClassroom, createPublishedPersona, createUser, daysAgo, enroll, setPlatformFeature, talkRequest } from "./helpers";
 import { signInAs } from "./session-mock";
 
 afterEach(() => {
@@ -191,12 +191,19 @@ describe("personalization OFF", () => {
     await expectNoContext(s.a, { classroomId: s.room.id, assignmentId: plain.id });
   });
 
-  it("on Vercel until PERSONALIZATION_ENABLED=1, even with everything else on", async () => {
+  it("when an admin switches it (or assessments) off, or PERSONALIZATION_ENABLED=0, even with everything else on", async () => {
     const s = await scenario();
-    Object.assign(process.env, { VERCEL: "1", WEB_ROBOT_ENABLED: "1", ASSESSMENTS_ENABLED: "1" });
-    await expectNoContext(s.a, { classroomId: s.room.id, assignmentId: s.task.id });
-    process.env.PERSONALIZATION_ENABLED = "1";
-    expect((await ask(s.a, { classroomId: s.room.id, assignmentId: s.task.id })).body.personalized).toBe(true);
+    const where = { classroomId: s.room.id, assignmentId: s.task.id };
+    process.env.VERCEL = "1";
+    expect((await ask(s.a, where)).body.personalized).toBe(true);
+    await setPlatformFeature("personalization", false);
+    await expectNoContext(s.a, where);
+    await setPlatformFeature("personalization", true);
+    await setPlatformFeature("assessments", false);
+    await expectNoContext(s.a, where);
+    await setPlatformFeature("assessments", true);
+    process.env.PERSONALIZATION_ENABLED = "0";
+    await expectNoContext(s.a, where);
   });
 
   it("in general chat, teacher previews and other classes' assignments", async () => {

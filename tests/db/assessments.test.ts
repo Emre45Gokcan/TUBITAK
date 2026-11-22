@@ -27,7 +27,7 @@ import { runRetentionCleanup } from "@/server/privacy/retention";
 import { getAssessmentImport, getAssessmentOverview, getStudentAssessmentProfile } from "@/server/queries/assessments";
 import { getMyDataOverview } from "@/server/queries/privacy";
 import type { CurrentUser } from "@/server/session";
-import { count, createClassroom, createUser, enroll, getRequest, params, redirectedTo } from "./helpers";
+import { count, createClassroom, createUser, enroll, getRequest, params, redirectedTo, setPlatformFeature } from "./helpers";
 import { signInAs } from "./session-mock";
 
 afterEach(() => {
@@ -199,12 +199,15 @@ describe("import preview and confirmation", () => {
     expect(await count("assessment_import")).toBe(0);
   });
 
-  it("is closed for archived classes and on Vercel until ASSESSMENTS_ENABLED=1", async () => {
+  it("is closed for archived classes, when an admin switches it off and when ASSESSMENTS_ENABLED=0", async () => {
     const s = await scenario();
     signInAs(s.teacher);
-    process.env.VERCEL = "1";
+    await setPlatformFeature("assessments", false);
     expect((await previewAssessmentImportAction(s.room.id, {}, form({ file: csvFile([row(s.a, 45)]) }))).error).toMatch(/kullanıma açılmadı/);
-    delete process.env.VERCEL;
+    await setPlatformFeature("assessments", true);
+    process.env.ASSESSMENTS_ENABLED = "0";
+    expect((await previewAssessmentImportAction(s.room.id, {}, form({ file: csvFile([row(s.a, 45)]) }))).error).toMatch(/kullanıma açılmadı/);
+    delete process.env.ASSESSMENTS_ENABLED;
     await db.update(classroom).set({ archivedAt: new Date() }).where(eq(classroom.id, s.room.id));
     expect((await previewAssessmentImportAction(s.room.id, {}, form({ file: csvFile([row(s.a, 45)]) }))).error).toMatch(/Arşivlenmiş/);
   });

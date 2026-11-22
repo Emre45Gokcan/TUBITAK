@@ -80,7 +80,7 @@ async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/s
   const base = `/ogretmen/siniflar/${classroom.id}/odevler/${a.id}`;
   const fields = { assignmentId: a.id };
   const archived = status === "archived";
-  const personalization = assessmentsEnabled()
+  const personalization = await assessmentsEnabled()
     ? await getPersonalizationPreview(classroom.id, a, typeof ogrenci === "string" ? ogrenci : undefined)
     : null;
 
@@ -205,7 +205,7 @@ async function AssignmentDetail({ params, searchParams }: PageProps<"/ogretmen/s
             <dt className="text-muted-foreground">Fotoğraf gönderme</dt>
             <dd data-testid="assignment-images">
               {a.imagesEnabled ? "Açık: öğrenciler mesajlarına bir fotoğraf ekleyebilir" : "Kapalı"}
-              {a.imagesEnabled && !studentImagesEnabled() && " (bu ortamda fotoğraf yükleme henüz açılmadı)"}
+              {a.imagesEnabled && !(await studentImagesEnabled()) && " (bu ortamda fotoğraf yükleme henüz açılmadı)"}
             </dd>
           </dl>
           <p className="text-muted-foreground">Öğrencilere gösterilen: “{helpSummary(effective)}”</p>

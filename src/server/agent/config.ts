@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { classroom, platformSetting, usageEvent } from "@/db/schema";
 import { type AgentPolicy, normalizeAgentPolicy } from "@/lib/agent";
 import { istanbulDate } from "@/lib/analytics";
+import { deploymentAllows } from "@/server/platform-features";
 import type { TokenUsage } from "@/server/robot/reply-format";
 import type { AgentScope } from "./types";
 
@@ -11,15 +12,12 @@ type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export const AGENT_POLICY_KEY = "agentic";
 
-/**
- * Deployment gate: off on every Vercel deployment until AGENTIC_ENABLED=1. Locally it only makes
- * the admin's platform switch available; the switch itself is off by default everywhere.
- */
+/** Deployment emergency stop: AGENTIC_ENABLED=0 forces the agent off whatever the admin chose. */
 export function agentPlatformAllowed(): boolean {
-  return process.env.AGENTIC_ENABLED === "1" || !process.env.VERCEL;
+  return deploymentAllows("agentic");
 }
 
-/** The admin's platform switch and daily run budgets (off until an admin turns it on). */
+/** The admin's platform switch (on until an admin turns it off) and the daily run budgets. */
 export async function getAgentPolicy(executor: Executor = db): Promise<AgentPolicy> {
   const [row] = await executor.select({ value: platformSetting.value }).from(platformSetting).where(eq(platformSetting.key, AGENT_POLICY_KEY));
   return normalizeAgentPolicy(row?.value);

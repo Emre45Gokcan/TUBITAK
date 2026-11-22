@@ -38,12 +38,18 @@ type Props = Awaited<ReturnType<typeof getManagedClassroom>> & {
 };
 
 /** Classroom management view shared by the owning teacher and admins. */
-export function ClassroomDetail({ viewer, classroom: c, students, assignments }: Props) {
+export async function ClassroomDetail({ viewer, classroom: c, students, assignments }: Props) {
   const isOwner = viewer.role === "teacher" && viewer.id === c.teacherId;
   const archived = Boolean(c.archivedAt);
   const fields = { classroomId: c.id };
   const retentionDays = c.retentionDays ?? defaultRetentionDays();
-  const transcripts = transcriptAccessAllowed() && c.transcriptAccess;
+  const [webRobot, transcriptGate, assessments, personalization] = await Promise.all([
+    webRobotEnabled(),
+    transcriptAccessAllowed(),
+    assessmentsEnabled(),
+    personalizationAllowed(),
+  ]);
+  const transcripts = transcriptGate && c.transcriptAccess;
 
   return (
     <div className="grid gap-6">
@@ -166,7 +172,7 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
         </Card>
       )}
 
-      {webRobotEnabled() && (
+      {webRobot && (
         <Card>
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2">
@@ -218,6 +224,26 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
             <p className="w-full text-xs text-muted-foreground" data-testid="general-chat-status">
               Genel sohbet: {c.generalChatEnabled ? "açık" : "kapalı (öğrenciler robotu yalnızca ödevlerde kullanır)"}
             </p>
+            <div className="mt-2 grid w-full gap-2 rounded-lg border p-3 text-sm">
+              <p className="font-medium">Robotun personası</p>
+              <p className="text-xs text-muted-foreground">
+                Genel sohbette varsayılan çalışma robotu konuşur. Bir ödevde ise robot, o ödeve bağladığınız persona
+                sürümüyle konuşur; personayı ödev oluştururken ya da düzenlerken seçersiniz.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {isOwner && !archived && (
+                  <Link href={`/ogretmen/siniflar/${c.id}/odevler/yeni`} className={buttonVariants({ size: "sm" })}>
+                    <PlusIcon aria-hidden />
+                    Personayla ödev oluştur
+                  </Link>
+                )}
+                {isOwner && (
+                  <Link href="/ogretmen/personalar" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    Personalarım
+                  </Link>
+                )}
+              </div>
+            </div>
           </CardContent>
         </Card>
       )}
@@ -253,20 +279,20 @@ export function ClassroomDetail({ viewer, classroom: c, students, assignments }:
               }}
               defaultRetentionDays={defaultRetentionDays()}
               defaultAssessmentRetentionDays={defaultAssessmentRetentionDays()}
-              gateOpen={transcriptAccessAllowed()}
+              gateOpen={transcriptGate}
             />
           )}
         </CardContent>
       </Card>
 
-      {isOwner && assessmentsEnabled() && (
+      {isOwner && assessments && (
         <Card>
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2">
               <GraduationCapIcon className="size-4" aria-hidden />
               Ölçme sonuçları
-              <Badge variant={c.personalizationEnabled && personalizationAllowed() ? "outline" : "secondary"}>
-                Kişiselleştirme: {c.personalizationEnabled && personalizationAllowed() ? "açık" : "kapalı"}
+              <Badge variant={c.personalizationEnabled && personalization ? "outline" : "secondary"}>
+                Kişiselleştirme: {c.personalizationEnabled && personalization ? "açık" : "kapalı"}
               </Badge>
             </CardTitle>
             <CardDescription>

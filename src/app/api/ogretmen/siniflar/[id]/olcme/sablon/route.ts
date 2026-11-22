@@ -22,7 +22,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/ogret
     assertSameOrigin(request);
     const teacher = await getCurrentUser();
     if (!teacher) throw new RobotApiError(401, "UNAUTHORIZED", "Oturumunuz kapanmış. Lütfen yeniden giriş yapın.");
-    if (teacher.role !== "teacher" || teacher.status !== "active" || !assessmentsEnabled()) {
+    if (teacher.role !== "teacher" || teacher.status !== "active" || !(await assessmentsEnabled())) {
       throw new RobotApiError(404, "NOT_FOUND", "Sınıf bulunamadı.");
     }
     const { id } = await params;

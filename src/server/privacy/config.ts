@@ -1,14 +1,14 @@
 import "server-only";
 import { DEFAULT_RETENTION_DAYS, parseRetentionDays } from "@/lib/privacy";
+import { platformFeatureOn } from "@/server/platform-features";
 
 /**
- * Platform gate for reading full student conversations. Off on every Vercel deployment until
- * TRANSCRIPT_ACCESS_ENABLED=1 is set, which should only happen with an approved school privacy
- * policy and a lawful basis. Even then each class needs an admin to switch it on. Locally (no
- * VERCEL variable) the gate is open so the synthetic test data can be used.
+ * Platform gate for reading full student conversations: the admin's switch, on until turned off
+ * (TRANSCRIPT_ACCESS_ENABLED=0 forces it off). Real students need an approved school privacy policy
+ * and a lawful basis. Even with the gate open, each class needs an admin to switch it on.
  */
-export function transcriptAccessAllowed(): boolean {
-  return process.env.TRANSCRIPT_ACCESS_ENABLED === "1" || !process.env.VERCEL;
+export async function transcriptAccessAllowed(): Promise<boolean> {
+  return platformFeatureOn("transcriptAccess");
 }
 
 /** Days web robot conversations are kept after their last message, unless a class sets its own. */

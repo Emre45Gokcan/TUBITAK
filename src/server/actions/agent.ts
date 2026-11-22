@@ -48,7 +48,7 @@ function uuidField(formData: FormData, name: string): string | null {
 
 const ownClassrooms = (teacherId: string) => db.select({ id: classroom.id }).from(classroom).where(eq(classroom.teacherId, teacherId));
 
-/** The platform switch and daily run budgets (admin only). Off by default. */
+/** The platform switch and daily run budgets (admin only). The switch is on by default. */
 export async function updateAgentPolicyAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const admin = await requireRole("admin");
   const enabled = formData.get("enabled") === "on";
@@ -71,7 +71,7 @@ export async function updateAgentPolicyAction(_prev: ActionState, formData: Form
   if (!Number.isFinite(runCost) || runCost < costBounds.min || runCost > costBounds.max) {
     return { error: `Çalışma başına maliyet sınırı ${costBounds.min}-${costBounds.max} USD arasında olmalı.` };
   }
-  if (enabled && !agentPlatformAllowed()) return { error: "Bu ortamda ajan dağıtım ayarıyla kapalı (AGENTIC_ENABLED)." };
+  if (enabled && !agentPlatformAllowed()) return { error: "Bu ortamda ajan dağıtım ayarıyla kapalı (AGENTIC_ENABLED=0)." };
   const value = {
     enabled,
     studentRunsPerDay: numbers.studentRunsPerDay,

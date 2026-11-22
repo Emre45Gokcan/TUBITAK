@@ -55,7 +55,7 @@ async function runAllowed(scope: AgentScope, facts: Facts | null): Promise<boole
     return (
       scope.userRole === "student" &&
       facts.enrolled &&
-      webRobotEnabled() &&
+      (await webRobotEnabled()) &&
       facts.aiEnabled &&
       !facts.classroomArchivedAt &&
       facts.publishedAt !== null &&
@@ -66,7 +66,7 @@ async function runAllowed(scope: AgentScope, facts: Facts | null): Promise<boole
   return scope.userRole === "admin" || (scope.userRole === "teacher" && facts.teacherId === scope.userId);
 }
 
-function toolAllowed(scope: AgentScope, facts: Facts, tool: AgentToolName): boolean {
+async function toolAllowed(scope: AgentScope, facts: Facts, tool: AgentToolName): Promise<boolean> {
   if (tool === "strategy_select") return true;
   const config = agentConfigSchema.parse(facts.agentConfig);
   if (!config.tools.includes(tool)) return false;
@@ -74,9 +74,9 @@ function toolAllowed(scope: AgentScope, facts: Facts, tool: AgentToolName): bool
     // The teacher's existing controls still apply: sources need the assignment's source setting,
     // results need the platform, class and assignment personalization switches (students only).
     case "resources_search":
-      return resourcesEnabled() && facts.sourcesMode !== "off";
+      return (await resourcesEnabled()) && facts.sourcesMode !== "off";
     case "performance_summary":
-      return scope.purpose === "student" && personalizationAllowed() && facts.personalizationEnabled && facts.personalization === "topic";
+      return scope.purpose === "student" && (await personalizationAllowed()) && facts.personalizationEnabled && facts.personalization === "topic";
     case "quizzes_available":
       return miniAssessmentsEnabled();
   }
@@ -85,13 +85,13 @@ function toolAllowed(scope: AgentScope, facts: Facts, tool: AgentToolName): bool
 async function authorize(scope: AgentScope, tool: AgentToolName): Promise<Authorization> {
   const facts = await loadFacts(scope);
   if (!facts || !(await runAllowed(scope, facts))) return "disabled";
-  return toolAllowed(scope, facts, tool) ? "ok" : "not_allowed";
+  return (await toolAllowed(scope, facts, tool)) ? "ok" : "not_allowed";
 }
 
 /** Each data method checks its own permission again, so no caller can skip the check. */
 async function requireTool(scope: AgentScope, tool: AgentToolName) {
   const facts = await loadFacts(scope);
-  if (!facts || !(await runAllowed(scope, facts)) || !toolAllowed(scope, facts, tool)) throw new Error(`agent tool ${tool} is not permitted`);
+  if (!facts || !(await runAllowed(scope, facts)) || !(await toolAllowed(scope, facts, tool))) throw new Error(`agent tool ${tool} is not permitted`);
   return facts;
 }
 
@@ -103,10 +103,11 @@ export const dbAgentDataSource: AgentDataSource = {
     const config = agentConfigSchema.parse(facts.agentConfig);
     const persona = personaConfigSchema.parse(facts.personaConfig);
     const teaching = effectiveTeaching(persona.teaching, assignmentPolicySchema.parse(facts.policy));
+    const usable = await Promise.all(config.tools.map((tool) => toolAllowed(scope, facts, tool)));
     return {
       // The run's allowlist offers only tools usable here and now (e.g. no result summary in a
       // teacher preview, no source search when the assignment's sources are off).
-      config: { ...config, tools: config.tools.filter((tool) => toolAllowed(scope, facts, tool)) },
+      config: { ...config, tools: config.tools.filter((_, i) => usable[i]) },
       allowedStrategies: config.strategies.filter((s) => strategyAllowedByPolicy(s, teaching.answerPolicy)),
       personaMethod: teaching.method,
       answerPolicy: teaching.answerPolicy,

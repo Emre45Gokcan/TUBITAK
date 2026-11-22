@@ -163,7 +163,7 @@ export async function getControlCenter(classroomId: string) {
       .where(eq(usageLimitRequest.classroomId, room.id))
       .orderBy(desc(usageLimitRequest.createdAt))
       .limit(5),
-    assessmentsEnabled() ? classSupportSuggestions(room.id, rules) : null,
+    (await assessmentsEnabled()) ? classSupportSuggestions(room.id, rules) : null,
   ]);
 
   // Teacher resources (Phase 7B): counts only.
@@ -215,14 +215,14 @@ export async function getControlCenter(classroomId: string) {
   return {
     classroom: room,
     gates: {
-      webRobot: webRobotEnabled(),
-      images: studentImagesEnabled(),
-      assessments: assessmentsEnabled(),
-      personalization: personalizationAllowed(),
-      transcripts: transcriptAccessAllowed(),
-      resources: resourcesEnabled(),
-      miniAssessments: miniAssessmentsEnabled(),
-      quizAi: quizAiEnabled(),
+      webRobot: await webRobotEnabled(),
+      images: await studentImagesEnabled(),
+      assessments: await assessmentsEnabled(),
+      personalization: await personalizationAllowed(),
+      transcripts: await transcriptAccessAllowed(),
+      resources: await resourcesEnabled(),
+      miniAssessments: await miniAssessmentsEnabled(),
+      quizAi: await quizAiEnabled(),
       agent: await agentPlatformEnabled(),
     },
     resources: {

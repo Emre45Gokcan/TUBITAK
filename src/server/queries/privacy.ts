@@ -48,7 +48,7 @@ export async function getTranscript(classroomId: string, sessionId: string) {
     .from(classroom)
     .where(and(eq(classroom.id, classroomId), eq(classroom.teacherId, teacher.id)));
   if (!room) notFound();
-  if (!transcriptAccessAllowed() || !room.transcriptAccess) return { allowed: false as const, classroom: room };
+  if (!(await transcriptAccessAllowed()) || !room.transcriptAccess) return { allowed: false as const, classroom: room };
 
   const [session] = await db
     .select({
@@ -230,7 +230,7 @@ export async function getMyDataOverview() {
       .orderBy(asc(classroom.name)),
   ]);
   const defaultDays = defaultRetentionDays();
-  const gate = transcriptAccessAllowed();
+  const gate = await transcriptAccessAllowed();
   return {
     classes: perClass.map((c) => ({
       ...c,
@@ -299,7 +299,7 @@ export async function getRetentionStatus() {
     defaultDays: defaultRetentionDays(),
     robotDays: robotHistoryRetentionDays(),
     assessmentDays: defaultAssessmentRetentionDays(),
-    transcriptGate: transcriptAccessAllowed(),
+    transcriptGate: await transcriptAccessAllowed(),
     lastRun: last ?? null,
   };
 }

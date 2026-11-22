@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { classroom, enrollment, learningMessage, learningSession, persona, personaVersion, robot, user } from "@/db/schema";
+import { classroom, enrollment, learningMessage, learningSession, persona, personaVersion, platformSetting, robot, user } from "@/db/schema";
+import type { PlatformFeature } from "@/lib/platform-features";
 import type { UserRole, UserStatus } from "@/lib/roles";
 import { generateJoinCode } from "@/lib/join-code";
 import { findPersonaTemplate } from "@/lib/persona-templates";
@@ -66,6 +67,18 @@ export async function createRobot(options: { memoryEnabled?: boolean; deactivate
     })
     .returning();
   return { robot: row, token };
+}
+
+/**
+ * Sets an admin platform switch directly (features are on until switched off). The table is reset
+ * between tests, so nothing needs undoing.
+ */
+export async function setPlatformFeature(feature: PlatformFeature, enabled: boolean) {
+  const [key, patch] = feature === "agentic" ? ["agentic", { enabled }] : ["features", { [feature]: enabled }];
+  await db
+    .insert(platformSetting)
+    .values({ key, value: patch })
+    .onConflictDoUpdate({ target: platformSetting.key, set: { value: sql`${platformSetting.value} || excluded.value` } });
 }
 
 export async function count(table: string): Promise<number> {

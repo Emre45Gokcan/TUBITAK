@@ -48,6 +48,7 @@ export type AuditAction =
   | "agent_recommendation.draft"
   | "agent_recommendation.resolve"
   | "platform.safeguarding_changed"
+  | "platform.feature_changed"
   | "safeguarding_event.view"
   | "safeguarding_event.review"
   | "research_access.grant"

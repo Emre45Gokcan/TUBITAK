@@ -118,7 +118,7 @@ export type SavedResource = { id: string; title: string; chunks: number; pages: 
  * the session; the file is checked, read and indexed before anything is stored.
  */
 export async function createResource(teacher: CurrentUser, classroomId: string, input: { title: string; file: File }): Promise<SavedResource> {
-  if (!resourcesEnabled()) throw new RobotApiError(503, "FEATURE_DISABLED", "Ders kaynakları bu ortamda henüz kullanıma açılmadı.");
+  if (!(await resourcesEnabled())) throw new RobotApiError(503, "FEATURE_DISABLED", "Ders kaynakları bu ortamda henüz kullanıma açılmadı.");
   // Ownership first (cheap, and no file is read for someone else's class).
   const [owned] = await db
     .select({ id: classroom.id, archivedAt: classroom.archivedAt })
@@ -176,7 +176,7 @@ export async function createResource(teacher: CurrentUser, classroomId: string, 
  * retrieved again) and the old file is queued for deletion by the database trigger.
  */
 export async function replaceResource(teacher: CurrentUser, classroomId: string, resourceId: string, file: File): Promise<SavedResource> {
-  if (!resourcesEnabled()) throw new RobotApiError(503, "FEATURE_DISABLED", "Ders kaynakları bu ortamda henüz kullanıma açılmadı.");
+  if (!(await resourcesEnabled())) throw new RobotApiError(503, "FEATURE_DISABLED", "Ders kaynakları bu ortamda henüz kullanıma açılmadı.");
   const [owned] = await db
     .select({ id: learningResource.id })
     .from(learningResource)

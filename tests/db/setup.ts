@@ -13,6 +13,9 @@ process.env.OPENAI_API_KEY = "";
 delete process.env.VERCEL;
 delete process.env.VERCEL_ENV;
 delete process.env.WEB_ROBOT_ENABLED;
+for (const key of ["ASSESSMENTS_ENABLED", "PERSONALIZATION_ENABLED", "MINI_ASSESSMENTS_ENABLED", "MINI_ASSESSMENT_AI_ENABLED", "AGENTIC_ENABLED", "TRANSCRIPT_ACCESS_ENABLED"]) {
+  delete process.env[key];
+}
 // Photos go to a throwaway folder, emptied before every test (never .data/student-images).
 export const IMAGE_DIRECTORY = mkdtempSync(path.join(os.tmpdir(), "tubitak-db-images-"));
 process.env.IMAGE_STORAGE_DIR = IMAGE_DIRECTORY;

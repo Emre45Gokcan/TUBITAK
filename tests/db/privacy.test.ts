@@ -24,18 +24,7 @@ import {
 import { runRetentionCleanup } from "@/server/privacy/retention";
 import { getMyDataOverview, getTranscript } from "@/server/queries/privacy";
 import type { CurrentUser } from "@/server/session";
-import {
-  count,
-  createClassroom,
-  createPublishedPersona,
-  createRobot,
-  createUser,
-  daysAgo,
-  enroll,
-  getRequest,
-  seedConversation,
-  talkRequest,
-} from "./helpers";
+import { count, createClassroom, createPublishedPersona, createRobot, createUser, daysAgo, enroll, getRequest, seedConversation, setPlatformFeature, talkRequest } from "./helpers";
 import { signInAs } from "./session-mock";
 
 afterEach(() => {
@@ -120,14 +109,17 @@ describe("transcript access", () => {
     expect(views[0]).toMatchObject({ actorId: teacher.id, targetType: "learning_session", targetId: conversation.sessionId, details: { classroomId: room.id } });
   });
 
-  it("the platform gate wins over the class switch on Vercel", async () => {
+  it("the platform gate wins over the class switch", async () => {
     const { teacher, admin, room, conversation } = await scenario();
     await enableTranscripts(admin, room.id);
     process.env.VERCEL = "1";
     signInAs(teacher);
-    expect((await getTranscript(room.id, conversation.sessionId)).allowed).toBe(false);
-    process.env.TRANSCRIPT_ACCESS_ENABLED = "1";
     expect((await getTranscript(room.id, conversation.sessionId)).allowed).toBe(true);
+    await setPlatformFeature("transcriptAccess", false);
+    expect((await getTranscript(room.id, conversation.sessionId)).allowed).toBe(false);
+    await setPlatformFeature("transcriptAccess", true);
+    process.env.TRANSCRIPT_ACCESS_ENABLED = "0";
+    expect((await getTranscript(room.id, conversation.sessionId)).allowed).toBe(false);
   });
 
   it("other teachers, students who left and other classes' sessions stay closed", async () => {

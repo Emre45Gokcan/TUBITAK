@@ -63,7 +63,7 @@ export async function getClassroomAnalytics(classroomId: string, params: Record<
   const filters = parseAnalyticsFilters(params, new Date());
   const scope = messagesInScope(room.id, filters);
   const offset = (filters.page - 1) * ANALYTICS_PAGE_SIZE;
-  const transcripts = transcriptAccessAllowed() && room.transcriptAccess;
+  const transcripts = (await transcriptAccessAllowed()) && room.transcriptAccess;
 
   const [summary, trend, students, studentTotal, byAssignment, byPersona, options, conversations] = await Promise.all([
     rows<{ conversations: number; active_students: number; student_messages: number; replies: number; voice_messages: number }>(sql`

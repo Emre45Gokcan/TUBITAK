@@ -45,7 +45,7 @@ export async function resolvePersonalization(
   classroomId: string,
   settings: { mode: string; classEnabled: boolean; subject: string; topic: string },
 ): Promise<AppliedPersonalization | null> {
-  if (!personalizationAllowed() || settings.mode !== "topic" || !settings.classEnabled) return null;
+  if (!(await personalizationAllowed()) || settings.mode !== "topic" || !settings.classEnabled) return null;
   const { evidence, context } = await studentContext(classroomId, studentId, settings);
   return context ? { context, recordIds: evidence.map((r) => r.id) } : null;
 }

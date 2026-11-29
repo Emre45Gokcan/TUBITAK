@@ -94,7 +94,7 @@ async function insertChunks(tx: Executor, resourceId: string, classroomId: strin
 }
 
 async function readAndParse(teacher: CurrentUser, file: File): Promise<{ bytes: Uint8Array; parsed: ParsedResource }> {
-  if (file.size > RESOURCE_LIMITS.pdfMaxBytes) throw new RobotApiError(413, "PAYLOAD_TOO_LARGE", "Dosya en fazla 5 MB olabilir.");
+  if (file.size > RESOURCE_LIMITS.pdfMaxBytes) throw new RobotApiError(413, "PAYLOAD_TOO_LARGE", "Dosya en fazla 4 MB olabilir.");
   if (!(await consumeRateLimit(`resource-upload:${teacher.id}`, RESOURCE_LIMITS.uploadsPerHour, 3600))) {
     throw new RobotApiError(429, "RATE_LIMITED", "Çok fazla dosya yüklediniz. Biraz bekleyip tekrar deneyin.");
   }

@@ -10,8 +10,8 @@ export const RESOURCE_KIND_LABELS: Record<ResourceKind, string> = {
 };
 
 export const RESOURCE_LIMITS = {
-  /** Text-based PDFs. */
-  pdfMaxBytes: 5 * 1024 * 1024,
+  /** Text-based PDFs. 4 MB, so the multipart body stays under Vercel's 4.5 MB request limit. */
+  pdfMaxBytes: 4 * 1024 * 1024,
   /** Plain text and Markdown. */
   textMaxBytes: 1024 * 1024,
   maxPages: 300,

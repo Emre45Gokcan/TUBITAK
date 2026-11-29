@@ -46,7 +46,7 @@ export function ResourceUploadForm({ classroomId, resourceId }: { classroomId: s
     const form = new FormData(event.currentTarget);
     const file = form.get("file");
     if (file instanceof File && file.size > RESOURCE_LIMITS.pdfMaxBytes) {
-      setState({ error: "Dosya en fazla 5 MB olabilir." });
+      setState({ error: "Dosya en fazla 4 MB olabilir." });
       return;
     }
     startTransition(async () => {
@@ -85,7 +85,7 @@ export function ResourceUploadForm({ classroomId, resourceId }: { classroomId: s
       )}
       <div className="grid gap-1.5">
         <Label htmlFor={fileId}>
-          {replacing ? "Yeni dosya" : "Dosya"} (metin tabanlı PDF en fazla 5 MB; .txt veya .md en fazla 1 MB)
+          {replacing ? "Yeni dosya" : "Dosya"} (metin tabanlı PDF en fazla 4 MB; .txt veya .md en fazla 1 MB)
         </Label>
         <input
           id={fileId}

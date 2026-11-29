@@ -33,7 +33,7 @@ export function requireUuid(value: string): string {
  */
 export async function readLimitedForm(request: Request, maxBytes: number = MAX_UPLOAD_BODY_BYTES): Promise<FormData> {
   const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > maxBytes) throw new RobotApiError(413, "PAYLOAD_TOO_LARGE", "Dosya en fazla 5 MB olabilir.");
+  if (declared > maxBytes) throw new RobotApiError(413, "PAYLOAD_TOO_LARGE", "Dosya en fazla 4 MB olabilir.");
   if (!request.body) throw new RobotApiError(400, "INVALID_INPUT", "İstek okunamadı.");
   const reader = request.body.getReader();
   const parts: Uint8Array[] = [];
@@ -44,7 +44,7 @@ export async function readLimitedForm(request: Request, maxBytes: number = MAX_U
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel().catch(() => {});
-      throw new RobotApiError(413, "PAYLOAD_TOO_LARGE", "Dosya en fazla 5 MB olabilir.");
+      throw new RobotApiError(413, "PAYLOAD_TOO_LARGE", "Dosya en fazla 4 MB olabilir.");
     }
     parts.push(value);
   }

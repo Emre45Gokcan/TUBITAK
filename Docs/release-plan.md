@@ -78,7 +78,7 @@ Status: **plan, not executed.**
     has not been reviewed by the school counsellor.
 
 **Deployment**
-- The Blob store is not provisioned, and the 4.5 MB upload gap is open (section 2).
+- The private Blob store is provisioned (`IMAGE_STORAGE`/`RESOURCE_STORAGE=vercel-blob`), and resource PDFs are capped at 4 MB to fit the 4.5 MB body limit (section 2).
 - The retention cron is not configured.
 - The real Claude planner has never been tested against the live API; it stays disabled.
 

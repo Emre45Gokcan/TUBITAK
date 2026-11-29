@@ -36,7 +36,7 @@ export const PARSE_LIMITS = {
   maxChunks: 2_000,
 } as const;
 
-const UNSUPPORTED = "Yalnızca metin tabanlı PDF (en fazla 5 MB), .txt ve .md (en fazla 1 MB) dosyaları yüklenebilir.";
+const UNSUPPORTED = "Yalnızca metin tabanlı PDF (en fazla 4 MB), .txt ve .md (en fazla 1 MB) dosyaları yüklenebilir.";
 
 function latin1(bytes: Uint8Array): string {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
@@ -163,7 +163,7 @@ export async function parseResource(bytes: Uint8Array, fileName: string): Promis
   if (bytes.byteLength === 0) throw new ResourceError("Dosya boş.");
   const max = kind === "pdf" ? RESOURCE_LIMITS.pdfMaxBytes : RESOURCE_LIMITS.textMaxBytes;
   if (bytes.byteLength > max) {
-    throw new ResourceError(kind === "pdf" ? "PDF dosyası en fazla 5 MB olabilir." : "Metin ve Markdown dosyaları en fazla 1 MB olabilir.");
+    throw new ResourceError(kind === "pdf" ? "PDF dosyası en fazla 4 MB olabilir." : "Metin ve Markdown dosyaları en fazla 1 MB olabilir.");
   }
 
   let sections: Section[];

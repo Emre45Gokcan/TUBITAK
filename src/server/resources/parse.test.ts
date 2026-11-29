@@ -63,8 +63,8 @@ describe("PDF extraction", () => {
   });
 
   it("enforces the size limits before parsing", async () => {
-    const big = new Uint8Array(5 * 1024 * 1024 + 1);
-    expect(await rejection(parseResource(big, "buyuk.pdf"))).toMatch(/5 MB/);
+    const big = new Uint8Array(4 * 1024 * 1024 + 1);
+    expect(await rejection(parseResource(big, "buyuk.pdf"))).toMatch(/4 MB/);
     expect(await rejection(parseResource(new Uint8Array(1024 * 1024 + 1).fill(97), "buyuk.md"))).toMatch(/1 MB/);
     expect(await rejection(parseResource(new Uint8Array(0), "bos.txt"))).toMatch(/boş/);
   });

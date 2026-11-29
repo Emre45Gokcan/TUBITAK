@@ -147,7 +147,7 @@ them each feature still needs its class and assignment switches, which start off
 | Student photos (5) | `IMAGE_STORAGE=vercel-blob` | The assignment allows photos | Needs a **private** Vercel Blob store connected first; Blob usage is billed |
 | Excel imports (6) | — | — | Personalization additionally needs its platform switch, the class switch and the assignment setting |
 | Control center and budgets (7A) | — | — | Applies to the web robot only |
-| Teacher resources (7B) | `RESOURCE_STORAGE=vercel-blob` | The assignment's source setting | Needs the Blob store; Vercel caps uploads at 4.5 MB (the app allows 5 MB for PDFs) |
+| Teacher resources (7B) | `RESOURCE_STORAGE=vercel-blob` | The assignment's source setting | Needs the Blob store; PDFs are capped at 4 MB to stay under Vercel's 4.5 MB body limit |
 | Mini assessments (7C) | — | — | AI drafts and score suggestions have their own platform switch (paid) |
 | Agentic support (8A/8B) | the web robot | class switch → assignment configuration (budgets at `/admin/ajan`) | Rule-based planner only (no extra AI call); safe replies are active with the web robot |
 | Evaluation dashboard (8C) | (none) | The researcher role, plus a grant at `/admin/arastirma` | Synthetic data only; no AI calls |

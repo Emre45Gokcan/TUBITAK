@@ -405,7 +405,7 @@ Teachers upload their own learning materials to a class (*Ders kaynakları*, `/o
 
 ### Uploading, storage and management
 
-- **Accepted:** text-based PDF up to 5 MB and 300 pages; UTF-8 `.txt` and `.md` up to 1 MB. Up to 40 resources per class, 30 uploads per teacher per hour.
+- **Accepted:** text-based PDF up to 4 MB (under Vercel's 4.5 MB body limit) and 300 pages; UTF-8 `.txt` and `.md` up to 1 MB. Up to 40 resources per class, 30 uploads per teacher per hour.
 - **Judged by the bytes**, not the name or browser type. Refused with a clear message: other types (`.docx`…), malformed or truncated PDFs, files whose content doesn't match the extension, encrypted or password-protected PDFs (also when the dictionary name is escaped), PDFs with JavaScript, launch actions, attached files or XFA forms, scanned PDFs without a text layer (OCR is deferred), non-UTF-8 or binary text.
 - **Parsing** (`src/server/resources/parse.ts`) uses Mozilla pdf.js 6 (no `eval` path) from memory, with no network, fonts, WebAssembly or workers fetching files, and a time budget checked between pages. Only text is read; nothing is rendered or executed.
 - **Indexing:** text is normalised (Turkish lowercasing in the app, so the database locale can't get I/ı wrong), split into chunks of about 1,200 characters with 200 characters of overlap, never across pages or Markdown headings, and indexed with PostgreSQL full-text search. Each chunk has a Turkish-stemmed vector plus an accent-folded one (`ışığın` and `isigin` both match). No embeddings and no vector database.

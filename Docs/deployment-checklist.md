@@ -92,14 +92,16 @@ ENV_FILE=.env.production.local npm run db:migrate
 
 ## 5. Deploy
 
-**Option A (recommended): a preview first, then production.**
-1. Push the branch, or run `npx vercel deploy`. The preview uses its own Neon branch if "branch per
-   preview" is on; otherwise it uses the production database, so check that setting.
-2. Smoke-test the preview (section 6).
-3. Promote it to production in the Vercel dashboard (or `npx vercel deploy --prod`).
+Vercel builds production automatically from every push to `main` (Git deployments are on, production
+branch `main`). Every other branch is skipped by the project's *Ignored Build Step*
+(`if [ "$VERCEL_GIT_COMMIT_REF" = "main" ]; then exit 1; else exit 0; fi`), because preview
+deployments would share the production database. So:
 
-**Option B:** merge `integration/phases-1-8` into `main` and push. Vercel builds `main` for production.
-`main` is an ancestor of the integration branch, so this is a fast-forward with no conflicts.
+1. Finish and test the work on its own branch (lint, typecheck, unit, DB and E2E tests).
+2. Run any new migrations against production first (section 4); the build does not run them.
+3. Fast-forward `main` to the branch and push. That push is the deploy.
+
+`npx vercel@65.7.0 deploy --prod --yes --scope tubitak1` still works for a manual deploy.
 
 - [ ] The build succeeds.
 - [ ] The deployment is live on the production domain.

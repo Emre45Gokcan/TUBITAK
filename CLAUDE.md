@@ -76,5 +76,5 @@ Immutable history (persona versions, quiz versions, submitted answers, agent dec
 
 - Work goes one roadmap phase per feature branch. Don't push, merge or deploy, write to the production DB, or make paid AI calls (Anthropic/OpenAI) without the user's explicit approval. Use mock AI and synthetic data.
 - No real student data until retention, consent and privacy policies are approved. Keep new features off by default.
-- Production deploys use the CLI (Git deployments are disabled), and preview deployments share the production database.
+- Pushing to `main` deploys production automatically (Vercel Git integration, production branch `main`). Other branches are skipped by the project's Ignored Build Step, because preview deployments would share the production database. Run new migrations against production before pushing to `main`.
 - Turkish text: JS `\b` and the DB's `lower()` are not Turkish-aware, so the app lowercases and folds Turkish text itself.

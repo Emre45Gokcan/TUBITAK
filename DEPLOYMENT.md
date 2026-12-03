@@ -84,8 +84,9 @@ Nothing from your local database needs to move. Your local data is development a
 | `ANTHROPIC_API_KEY` | required for the robot | from step 2 |
 | `OPENAI_API_KEY` | required for the robot | from step 2 |
 | `BETTER_AUTH_URL` | recommended | your production address from step 2, e.g. `https://tubitak-robot.vercel.app`. It's also the address the dashboard shows to new robots. |
-| `RESEND_API_KEY` | needed for sign-ups | from resend.com. Without it, teachers and students never receive their verification email. (The admin from step 5 doesn't need it.) |
-| `EMAIL_FROM` | with Resend | e.g. `Sınıf Platformu <no-reply@your-domain.com>`. The domain must be verified in Resend. |
+| `RESEND_API_KEY` | needed for sign-ups (or SMTP) | from resend.com. Without an email provider, teachers and students never receive their verification email. (The admin from step 5 doesn't need it.) |
+| `SMTP_USER` / `SMTP_PASSWORD` | instead of Resend | e.g. a Gmail address and its 16-character App Password. Used only when `RESEND_API_KEY` is empty. `SMTP_HOST` (default `smtp.gmail.com`) and `SMTP_PORT` (default 465) are optional. |
+| `EMAIL_FROM` | optional | e.g. `Sınıf Platformu <no-reply@your-domain.com>`. With Resend the domain must be verified there; with SMTP it defaults to `SMTP_USER`. |
 | `APP_NAME` | optional | name shown in the page title and emails |
 | `OPENAI_STT_MODEL` / `OPENAI_TTS_MODEL` | optional | only to change the speech models |
 | `IMAGE_STORAGE` / `STUDENT_IMAGES_ENABLED` | later | student photos; leave unset until approved (see *Later: updating the live site*) |
@@ -245,7 +246,7 @@ Within about 30 seconds the robot shows as **Bağlı** on its dashboard page. Th
 | Build fails: `DATABASE_URL is not set` | Neon isn't connected to the project yet (step 3). Connect it, then Redeploy. |
 | Sign-in fails, logs mention `BETTER_AUTH_SECRET` | The variable is missing or was added after the deployment. Add it and Redeploy (environment variables apply to new deployments only). |
 | Pages show an error; Vercel logs say `relation "user" does not exist` | Migrations weren't run against production (step 5). |
-| New users never get the verification email | `RESEND_API_KEY` / `EMAIL_FROM` are missing, or the domain isn't verified in Resend. Without a verified domain, Resend only delivers to your own Resend account email. |
+| New users never get the verification email | No email provider is set (`RESEND_API_KEY`, or `SMTP_USER` + `SMTP_PASSWORD`), or the domain isn't verified in Resend (without one, Resend only delivers to your own Resend account email). With Gmail, the password must be an App Password, and the logs show `Invalid login` when it isn't. |
 | Robot: `Robot kimliği veya anahtarı geçersiz` | It's still using the local device ID/token. Production needs its own robot (step 7). |
 | Robot gets `401` with an HTML page | `ROBOT_API_URL` is a protected preview address. Use the production address. |
 | Robot: `Konuşma servisi yapılandırılmamış` | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` are missing in Vercel. Add them and Redeploy. |

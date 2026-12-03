@@ -54,7 +54,7 @@ select id, created_at from drizzle.__drizzle_migrations order by created_at;
 
 - [ ] **Already set and unchanged:** `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`,
       `BETTER_AUTH_URL`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and e-mail settings (`RESEND_API_KEY`,
-      `EMAIL_FROM`).
+      or `SMTP_USER` + `SMTP_PASSWORD` for Gmail; optional `EMAIL_FROM`).
 - [ ] **Feature variables are emergency stops only.** Platform features are **on by default** and
       admins switch them at `/admin/ozellikler`. Leave these unset unless you want to force a feature
       off on the deployment with `=0` (the admin then can't switch it on):

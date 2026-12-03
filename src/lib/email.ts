@@ -1,9 +1,52 @@
+import { createTransport } from "nodemailer";
 import { Resend } from "resend";
+import { resolveEmailFrom, resolveEmailTransport } from "@/lib/email-config";
 
 const APP_NAME = process.env.APP_NAME ?? "Sınıf Platformu";
-const FROM = process.env.EMAIL_FROM ?? `${APP_NAME} <onboarding@resend.dev>`;
 
-const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
+type Sender = (message: { to: Recipient; subject: string; html: string; text: string }) => Promise<void>;
+
+let sender: Sender | undefined;
+
+/** Built on first use, so a bad email setting fails that send instead of every import of auth. */
+function getSender(): Sender {
+  if (sender) return sender;
+  const transport = resolveEmailTransport(process.env);
+  const from = resolveEmailFrom(process.env, transport, APP_NAME);
+
+  if (transport.kind === "smtp") {
+    // No pool: serverless functions don't keep a connection alive between requests.
+    const smtp = createTransport({
+      host: transport.host,
+      port: transport.port,
+      secure: transport.secure,
+      requireTLS: !transport.secure,
+      auth: { user: transport.user, pass: transport.pass },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+    });
+    sender = async ({ to, subject, html, text }) => {
+      try {
+        await smtp.sendMail({ from, to: { name: to.name, address: to.email }, subject, html, text });
+      } catch (error) {
+        throw new Error(`E-posta gönderilemedi: ${error instanceof Error ? error.message : "SMTP hatası"}`);
+      }
+    };
+  } else if (transport.kind === "resend") {
+    const resend = new Resend(transport.apiKey);
+    sender = async ({ to, subject, html, text }) => {
+      const { error } = await resend.emails.send({ from, to: to.email, subject, html, text });
+      if (error) throw new Error(`E-posta gönderilemedi: ${error.message}`);
+    };
+  } else {
+    // Development fallback: no email provider configured, print the message instead.
+    sender = async ({ to, subject, text }) => {
+      console.info(`\n[e-posta] Kime: ${to.email}\n[e-posta] Konu: ${subject}\n${text}\n`);
+    };
+  }
+  return sender;
+}
 
 type Recipient = { name: string; email: string };
 
@@ -32,13 +75,7 @@ function layout({ heading, paragraphs, action }: {
 }
 
 async function send(to: Recipient, subject: string, html: string, text: string) {
-  if (!resend) {
-    // Development fallback: no email provider configured, print the message instead.
-    console.info(`\n[e-posta] Kime: ${to.email}\n[e-posta] Konu: ${subject}\n${text}\n`);
-    return;
-  }
-  const { error } = await resend.emails.send({ from: FROM, to: to.email, subject, html, text });
-  if (error) throw new Error(`E-posta gönderilemedi: ${error.message}`);
+  await getSender()({ to, subject, html, text });
 }
 
 export async function sendVerificationEmail(to: Recipient, url: string) {

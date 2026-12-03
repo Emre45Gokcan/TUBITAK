@@ -8,7 +8,7 @@ A Next.js + PostgreSQL app where **teachers create classes** and **students join
 | Database | PostgreSQL. Neon on Vercel; a local embedded Postgres in development |
 | ORM | Drizzle ORM + drizzle-kit migrations (`drizzle/`) |
 | Auth | Better Auth: email + password, email verification, password reset |
-| Email | Resend. In development, without an API key, emails are printed to the terminal |
+| Email | Resend, or SMTP (e.g. a Gmail account with an App Password). In development, with neither configured, emails are printed to the terminal |
 | UI | Tailwind CSS 4 + shadcn/ui (Base UI) |
 
 ## How accounts work
@@ -54,7 +54,7 @@ Demo accounts (password `demo-sifre-123`):
 
 The admin is `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env.local`.
 
-With `RESEND_API_KEY` empty, verification and password-reset emails are printed in the `npm run dev` terminal. Open the link from there.
+With no email provider configured (`RESEND_API_KEY` and `SMTP_USER` empty), verification and password-reset emails are printed in the `npm run dev` terminal. Open the link from there.
 
 ### Scripts
 
@@ -645,8 +645,9 @@ A reproducible comparison of **A. the fixed pedagogical persona** and **B. the t
    |---|---|
    | `BETTER_AUTH_SECRET` | output of `openssl rand -base64 32` (different from local) |
    | `BETTER_AUTH_URL` | your production URL, e.g. `https://sinif.example.com` |
-   | `RESEND_API_KEY` | from resend.com |
-   | `EMAIL_FROM` | e.g. `Sınıf Platformu <no-reply@your-domain.com>`. The domain must be verified in Resend |
+   | `RESEND_API_KEY` | from resend.com, **or** use SMTP below |
+   | `SMTP_USER` / `SMTP_PASSWORD` | instead of Resend: e.g. a Gmail address and its App Password (`SMTP_HOST` defaults to Gmail, `SMTP_PORT` to 465) |
+   | `EMAIL_FROM` | e.g. `Sınıf Platformu <no-reply@your-domain.com>`. With Resend the domain must be verified there; with SMTP it defaults to `SMTP_USER` |
    | `APP_NAME` | optional display name |
    | `ANTHROPIC_API_KEY` | for the robot companion's conversations (Claude) |
    | `OPENAI_API_KEY` | for the robot companion's speech-to-text and text-to-speech |
@@ -666,5 +667,5 @@ A reproducible comparison of **A. the fixed pedagogical persona** and **B. the t
 
 ### Before going live
 
-- Verify your sending domain in Resend; `onboarding@resend.dev` can only send to your own Resend account email.
+- Set up email: verify your sending domain in Resend (`onboarding@resend.dev` can only send to your own Resend account email), or use SMTP. Gmail allows about 500 messages a day, and every address you send to passes through that Google account.
 - Use a strong `ADMIN_PASSWORD` and change it after first sign-in (`/hesap`).

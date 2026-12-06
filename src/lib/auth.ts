@@ -7,6 +7,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { USER_ROLES, USER_STATUSES } from "@/db/schema";
 import { accountIntent } from "@/lib/account-intent";
+import { APP_NAME } from "@/lib/app-name";
 import { sendPasswordResetEmail, sendVerificationEmail } from "@/lib/email";
 
 /**
@@ -32,7 +33,7 @@ function baseURL(): BetterAuthOptions["baseURL"] {
 }
 
 export const auth = betterAuth({
-  appName: process.env.APP_NAME ?? "Sınıf Platformu",
+  appName: APP_NAME,
   baseURL: baseURL(),
   database: drizzleAdapter(db, { provider: "pg", schema }),
 

@@ -1,8 +1,7 @@
 import { createTransport } from "nodemailer";
 import { Resend } from "resend";
+import { APP_NAME } from "@/lib/app-name";
 import { resolveEmailFrom, resolveEmailTransport } from "@/lib/email-config";
-
-const APP_NAME = process.env.APP_NAME ?? "Sınıf Platformu";
 
 type Sender = (message: { to: Recipient; subject: string; html: string; text: string }) => Promise<void>;
 

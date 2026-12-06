@@ -1,4 +1,4 @@
-# Sınıf Platformu
+# Masi
 
 A Next.js + PostgreSQL app where **teachers create classes** and **students join them with a code**. Three roles: admin, teacher and student. The UI is in Turkish; code is in English.
 
@@ -647,7 +647,7 @@ A reproducible comparison of **A. the fixed pedagogical persona** and **B. the t
    | `BETTER_AUTH_URL` | your production URL, e.g. `https://sinif.example.com` |
    | `RESEND_API_KEY` | from resend.com, **or** use SMTP below |
    | `SMTP_USER` / `SMTP_PASSWORD` | instead of Resend: e.g. a Gmail address and its App Password (`SMTP_HOST` defaults to Gmail, `SMTP_PORT` to 465) |
-   | `EMAIL_FROM` | e.g. `Sınıf Platformu <no-reply@your-domain.com>`. With Resend the domain must be verified there; with SMTP it defaults to `SMTP_USER` |
+   | `EMAIL_FROM` | e.g. `Masi <no-reply@your-domain.com>`. With Resend the domain must be verified there; with SMTP it defaults to `SMTP_USER` |
    | `APP_NAME` | optional display name |
    | `ANTHROPIC_API_KEY` | for the robot companion's conversations (Claude) |
    | `OPENAI_API_KEY` | for the robot companion's speech-to-text and text-to-speech |

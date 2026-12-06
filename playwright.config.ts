@@ -53,7 +53,7 @@ export default defineConfig({
       ANTHROPIC_API_KEY: "e2e-placeholder-not-a-key",
       OPENAI_API_KEY: "e2e-placeholder-not-a-key",
       RESEND_API_KEY: "",
-      APP_NAME: "Sınıf Platformu (E2E)",
+      APP_NAME: "Masi (E2E)",
     },
   },
 });

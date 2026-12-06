@@ -41,14 +41,14 @@ describe("resolveEmailFrom", () => {
   const smtp = resolveEmailTransport({ SMTP_USER: "platform@gmail.com", SMTP_PASSWORD: "p" });
 
   it("uses EMAIL_FROM when set", () => {
-    expect(resolveEmailFrom({ EMAIL_FROM: "X <x@okul.k12.tr>" }, smtp, "Sınıf Platformu")).toBe("X <x@okul.k12.tr>");
+    expect(resolveEmailFrom({ EMAIL_FROM: "X <x@okul.k12.tr>" }, smtp, "Masi")).toBe("X <x@okul.k12.tr>");
   });
 
   it("sends as the SMTP account by default", () => {
-    expect(resolveEmailFrom({}, smtp, "Sınıf Platformu")).toBe("Sınıf Platformu <platform@gmail.com>");
+    expect(resolveEmailFrom({}, smtp, "Masi")).toBe("Masi <platform@gmail.com>");
   });
 
   it("keeps Resend's onboarding sender as the Resend default", () => {
-    expect(resolveEmailFrom({}, { kind: "resend", apiKey: "k" }, "Sınıf Platformu")).toBe("Sınıf Platformu <onboarding@resend.dev>");
+    expect(resolveEmailFrom({}, { kind: "resend", apiKey: "k" }, "Masi")).toBe("Masi <onboarding@resend.dev>");
   });
 });

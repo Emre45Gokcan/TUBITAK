@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-"Sınıf Platformu": a Next.js 16 + PostgreSQL classroom platform for high-school (grade 9–12) students and teachers. It has a Claude-powered companion robot in two forms: a physical Raspberry Pi client (`raspberry-pi/`, Python) and a web robot in the browser. **All UI text is Turkish; code identifiers, comments and docs are English.** Route segments are Turkish (`ogretmen`, `ogrenci`, `siniflar`, `odevler`, `giris`…).
+"Masi" (Quechua for "friend"): a Next.js 16 + PostgreSQL classroom platform for high-school (grade 9–12) students and teachers. It has a Claude-powered companion robot in two forms: a physical Raspberry Pi client (`raspberry-pi/`, Python) and a web robot in the browser. **All UI text is Turkish; code identifiers, comments and docs are English.** Route segments are Turkish (`ogretmen`, `ogrenci`, `siniflar`, `odevler`, `giris`…).
 
 Stack: App Router with **Cache Components** (`cacheComponents: true`) and Server Actions, Drizzle ORM + drizzle-kit, Better Auth (email + password), Tailwind 4 + shadcn/ui (Base UI), Resend, Anthropic SDK, OpenAI audio over `fetch`. Hosted on Vercel with Neon Postgres.
 

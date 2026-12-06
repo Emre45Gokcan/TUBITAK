@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
+import { APP_NAME } from "@/lib/app-name";
 import "./globals.css";
 
 // latin-ext covers Turkish letters (ç, ğ, ı, İ, ö, ş, ü).
@@ -14,10 +15,8 @@ const geistMono = Geist_Mono({
   subsets: ["latin", "latin-ext"],
 });
 
-const appName = process.env.APP_NAME ?? "Sınıf Platformu";
-
 export const metadata: Metadata = {
-  title: { default: appName, template: `%s | ${appName}` },
+  title: { default: APP_NAME, template: `%s | ${APP_NAME}` },
   description: "Öğretmenler sınıf oluşturur, öğrenciler katılım koduyla sınıflara katılır.",
 };
 

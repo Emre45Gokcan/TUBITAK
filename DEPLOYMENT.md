@@ -86,7 +86,7 @@ Nothing from your local database needs to move. Your local data is development a
 | `BETTER_AUTH_URL` | recommended | your production address from step 2, e.g. `https://tubitak-robot.vercel.app`. It's also the address the dashboard shows to new robots. |
 | `RESEND_API_KEY` | needed for sign-ups (or SMTP) | from resend.com. Without an email provider, teachers and students never receive their verification email. (The admin from step 5 doesn't need it.) |
 | `SMTP_USER` / `SMTP_PASSWORD` | instead of Resend | e.g. a Gmail address and its 16-character App Password. Used only when `RESEND_API_KEY` is empty. `SMTP_HOST` (default `smtp.gmail.com`) and `SMTP_PORT` (default 465) are optional. |
-| `EMAIL_FROM` | optional | e.g. `Sınıf Platformu <no-reply@your-domain.com>`. With Resend the domain must be verified there; with SMTP it defaults to `SMTP_USER`. |
+| `EMAIL_FROM` | optional | e.g. `Masi <no-reply@your-domain.com>`. With Resend the domain must be verified there; with SMTP it defaults to `SMTP_USER`. |
 | `APP_NAME` | optional | name shown in the page title and emails |
 | `OPENAI_STT_MODEL` / `OPENAI_TTS_MODEL` | optional | only to change the speech models |
 | `IMAGE_STORAGE` / `STUDENT_IMAGES_ENABLED` | later | student photos; leave unset until approved (see *Later: updating the live site*) |

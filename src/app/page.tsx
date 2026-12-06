@@ -1,8 +1,7 @@
 import { GraduationCapIcon, KeyRoundIcon, ShieldCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
-
-const appName = process.env.APP_NAME ?? "Sınıf Platformu";
+import { APP_NAME } from "@/lib/app-name";
 
 const features = [
   {
@@ -26,7 +25,7 @@ export default function HomePage() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-12 px-4 py-16">
       <section className="grid gap-6 text-center">
-        <h1 className="font-heading text-4xl font-semibold tracking-tight sm:text-5xl">{appName}</h1>
+        <h1 className="font-heading text-4xl font-semibold tracking-tight sm:text-5xl">{APP_NAME}</h1>
         <p className="mx-auto max-w-xl text-lg text-muted-foreground">
           Öğretmenler ve öğrenciler için sade bir sınıf yönetim platformu.
         </p>

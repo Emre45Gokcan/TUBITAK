@@ -21,7 +21,7 @@ Daha önceki çalışmaların raporlarına göre projede şu parçalar bulunuyor
 - Claude ile konuşma; OpenAI STT/TTS; Türkçe sesli etkileşim.
 - Python/Raspberry Pi donanım istemcisi (`raspberry-pi/`) ve MacBook masaüstü simülatörü.
 - Fiziksel/masaüstü robot için `happy`, `neutral`, `angry` ifadeleri ve cihaz token'ıyla haberleşen robot API'leri.
-- Admin robot yönetimi (`/admin/robotlar`), konuşma geçmişi, heartbeat; Vercel adresi `https://tubitak-one.vercel.app`.
+- Admin robot yönetimi (`/admin/robotlar`), konuşma geçmişi, heartbeat; Vercel adresi `https://masiai.vercel.app` (eski `tubitak-one.vercel.app` buraya yönlendirir).
 
 **Bu özet sadece yön göstericidir.** Gerçek source of truth: mevcut repo, şema, route'lar, testler ve `DEPLOYMENT.md`. Mevcut özellikleri varsayma; incele. Ödev sistemi varsa genişlet; yoksa ilgili aşamada gerekli en küçük ödev sistemini tasarla.
 

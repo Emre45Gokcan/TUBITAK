@@ -15,9 +15,9 @@ existing Vercel project and its Neon database. Work through it top to bottom, an
 
 ## 0. Before you start
 
-- [ ] **Confirm the Vercel project.** You named it `tubitak-one`, but this checkout is linked to a
-      project called `tubitak` (`.vercel/project.json`). Check the project name and its production
-      domain in the Vercel dashboard before deploying anything.
+- [ ] **Confirm the Vercel project.** This checkout is linked to the project `tubitak` (team
+      `tubitak1`, `.vercel/project.json`). Its production domain is `https://masiai.vercel.app`; the
+      old `tubitak-one.vercel.app` redirects there. Check both in the Vercel dashboard before deploying.
 - [ ] **Know what you are deploying:** the commit at the tip of `integration/phases-1-8`.
 - [ ] **Pick a quiet time:** no real users are expected; students are not using the platform yet.
 - [ ] **Know the rollback** (section 7) before you begin.

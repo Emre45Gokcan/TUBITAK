@@ -1,11 +1,14 @@
-import { BotIcon } from "lucide-react";
+import { BotIcon, MessageCircleIcon, SchoolIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { ClassroomCardCover } from "@/components/classroom-visuals";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { classroomStyle } from "@/lib/classroom-theme";
 import { listMyCompanionClassrooms } from "@/server/queries/companion";
 
 export const metadata: Metadata = { title: "Web robotu" };
@@ -14,6 +17,7 @@ export default function StudentRobotHomePage() {
   return (
     <div className="grid gap-6">
       <PageHeader
+        icon={BotIcon}
         title="Web robotu"
         description="Sınıfının yapay zekâ çalışma robotuyla yazarak veya sesli konuş."
       />
@@ -27,10 +31,10 @@ export default function StudentRobotHomePage() {
 async function ClassroomChooser() {
   const { featureEnabled, classrooms } = await listMyCompanionClassrooms();
   if (!featureEnabled) {
-    return <p className="text-sm text-muted-foreground">Web robotu bu ortamda henüz kullanıma açılmadı.</p>;
+    return <EmptyState icon={BotIcon} title="Web robotu bu ortamda henüz kullanıma açılmadı." />;
   }
   if (classrooms.length === 0) {
-    return <p className="text-sm text-muted-foreground">Önce öğretmeninin verdiği kodla bir sınıfa katıl.</p>;
+    return <EmptyState icon={SchoolIcon} title="Önce öğretmeninin verdiği kodla bir sınıfa katıl." />;
   }
 
   return (
@@ -38,10 +42,18 @@ async function ClassroomChooser() {
       {classrooms.map((c) => {
         const open = c.aiEnabled && c.generalChatEnabled && !c.archivedAt;
         const card = (
-          <Card className={open ? "h-full transition-colors hover:bg-muted/40" : "h-full opacity-70"}>
+          <Card
+            style={classroomStyle(c.id)}
+            className={
+              open
+                ? "h-full gap-2 pt-0 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-lift motion-reduce:transform-none"
+                : "h-full gap-2 pt-0 opacity-75"
+            }
+          >
+            <ClassroomCardCover name={c.name} muted={!open} />
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
-                {open && <BotIcon className="size-4" aria-hidden />}
+                {open && <MessageCircleIcon className="size-4" aria-hidden />}
                 {c.name}
               </CardTitle>
               <CardDescription className="flex flex-wrap items-center gap-2">
@@ -62,7 +74,7 @@ async function ClassroomChooser() {
             {open ? (
               <Link
                 href={`/ogrenci/siniflar/${c.id}/robot`}
-                className="block h-full rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="group block h-full rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
               >
                 {card}
               </Link>

@@ -3,6 +3,7 @@ import {
   ChartColumnIcon,
   ClipboardListIcon,
   GraduationCapIcon,
+  KeyRoundIcon,
   PencilIcon,
   PlusIcon,
   SlidersHorizontalIcon,
@@ -10,6 +11,7 @@ import {
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { AssignmentStatusBadge } from "@/components/assignment-status";
+import { ClassroomBanner } from "@/components/classroom-visuals";
 import { ClassroomPrivacyForm } from "@/components/classroom-privacy-form";
 import { CopyButton } from "@/components/copy-button";
 import { PageHeader } from "@/components/page-header";
@@ -53,56 +55,60 @@ export async function ClassroomDetail({ viewer, classroom: c, students, assignme
 
   return (
     <div className="grid gap-6">
-      <PageHeader
-        title={
-          <span className="flex flex-wrap items-center gap-2">
-            {c.name}
-            {archived && <Badge variant="secondary">Arşivlendi</Badge>}
-            {!archived && !c.joinEnabled && <Badge variant="secondary">Katılıma kapalı</Badge>}
-          </span>
-        }
-        description={
-          viewer.role === "admin"
-            ? `Öğretmen: ${c.teacherName} (${c.teacherEmail}) · Oluşturulma: ${formatDate(c.createdAt)}`
-            : `Oluşturulma: ${formatDate(c.createdAt)}`
-        }
-        actions={
-          <>
-            {isOwner && (
-              <Link href={`/ogretmen/siniflar/${c.id}/duzenle`} className={buttonVariants({ variant: "outline" })}>
-                <PencilIcon aria-hidden />
-                Düzenle
-              </Link>
-            )}
-            {archived ? (
-              <ActionButton action={setArchivedAction} fields={{ ...fields, archived: "false" }} variant="outline">
-                Arşivden çıkar
-              </ActionButton>
-            ) : (
-              <ActionButton
-                action={setArchivedAction}
-                fields={{ ...fields, archived: "true" }}
-                variant="outline"
-                confirm={{
-                  title: "Sınıf arşivlensin mi?",
-                  description:
-                    "Arşivlenen sınıfa yeni öğrenci katılamaz. Kayıtlı öğrenciler sınıfı görmeye devam eder. Daha sonra arşivden çıkarabilirsiniz.",
-                  confirmLabel: "Arşivle",
-                }}
-              >
-                Arşivle
-              </ActionButton>
-            )}
-          </>
-        }
-      />
-
-      {c.description && <p className="whitespace-pre-line text-sm text-muted-foreground">{c.description}</p>}
+      <ClassroomBanner id={c.id} name={c.name} archived={archived}>
+        <PageHeader
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {c.name}
+              {archived && <Badge variant="secondary">Arşivlendi</Badge>}
+              {!archived && !c.joinEnabled && <Badge variant="secondary">Katılıma kapalı</Badge>}
+            </span>
+          }
+          description={
+            viewer.role === "admin"
+              ? `Öğretmen: ${c.teacherName} (${c.teacherEmail}) · Oluşturulma: ${formatDate(c.createdAt)}`
+              : `Oluşturulma: ${formatDate(c.createdAt)}`
+          }
+          actions={
+            <>
+              {isOwner && (
+                <Link href={`/ogretmen/siniflar/${c.id}/duzenle`} className={buttonVariants({ variant: "outline" })}>
+                  <PencilIcon aria-hidden />
+                  Düzenle
+                </Link>
+              )}
+              {archived ? (
+                <ActionButton action={setArchivedAction} fields={{ ...fields, archived: "false" }} variant="outline">
+                  Arşivden çıkar
+                </ActionButton>
+              ) : (
+                <ActionButton
+                  action={setArchivedAction}
+                  fields={{ ...fields, archived: "true" }}
+                  variant="outline"
+                  confirm={{
+                    title: "Sınıf arşivlensin mi?",
+                    description:
+                      "Arşivlenen sınıfa yeni öğrenci katılamaz. Kayıtlı öğrenciler sınıfı görmeye devam eder. Daha sonra arşivden çıkarabilirsiniz.",
+                    confirmLabel: "Arşivle",
+                  }}
+                >
+                  Arşivle
+                </ActionButton>
+              )}
+            </>
+          }
+        />
+        {c.description && <p className="whitespace-pre-line text-sm text-muted-foreground">{c.description}</p>}
+      </ClassroomBanner>
 
       {!archived && (
         <Card>
           <CardHeader>
-            <CardTitle>Katılım kodu</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <KeyRoundIcon className="size-4" aria-hidden />
+              Katılım kodu
+            </CardTitle>
             <CardDescription>
               {c.joinEnabled
                 ? "Öğrenciler bu kodu girerek sınıfa katılır."
@@ -111,7 +117,7 @@ export async function ClassroomDetail({ viewer, classroom: c, students, assignme
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-3">
             <span
-              className="rounded-lg bg-muted px-4 py-2 font-mono text-3xl font-semibold tracking-[0.3em]"
+              className="rounded-xl bg-primary/8 px-4 py-2 font-mono text-3xl font-semibold tracking-[0.3em] text-primary ring-1 ring-primary/15"
               aria-label={`Katılım kodu: ${c.joinCode.split("").join(" ")}`}
             >
               {c.joinCode}

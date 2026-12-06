@@ -1,4 +1,4 @@
-import { DownloadIcon } from "lucide-react";
+import { DownloadIcon, ShieldCheckIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/page-header";
@@ -21,6 +21,7 @@ export default function MyDataPage() {
   return (
     <div className="grid gap-6">
       <PageHeader
+        icon={ShieldCheckIcon}
         title="Verilerim"
         description="Web robotuyla yaptığın konuşmalardan neyin saklandığı, ne kadar süre saklandığı ve kimin görebildiği."
       />

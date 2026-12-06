@@ -26,7 +26,7 @@ export function JoinForm() {
           spellCheck={false}
           maxLength={9}
           placeholder="ABC2DEF"
-          className="max-w-48 font-mono uppercase tracking-widest"
+          className="max-w-48 bg-card font-mono uppercase tracking-widest"
           defaultValue={state.values?.code}
           aria-invalid={errors?.length ? true : undefined}
           aria-describedby={errors?.length ? "code-error" : "code-hint"}

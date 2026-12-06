@@ -66,7 +66,7 @@ export function MobileNav({
                       closeOnClick
                       render={<Link href={link.href} />}
                       aria-current={active ? "page" : undefined}
-                      className={cn(itemClass, active && "bg-muted font-medium")}
+                      className={cn(itemClass, active && "bg-primary/10 font-medium text-primary")}
                     >
                       {link.label}
                     </Menu.LinkItem>
@@ -80,7 +80,7 @@ export function MobileNav({
             closeOnClick
             render={<Link href="/hesap" />}
             aria-current={pathname === "/hesap" ? "page" : undefined}
-            className={cn(itemClass, pathname === "/hesap" && "bg-muted font-medium")}
+            className={cn(itemClass, pathname === "/hesap" && "bg-primary/10 font-medium text-primary")}
           >
             <UserIcon className="size-4" aria-hidden />
             Hesabım

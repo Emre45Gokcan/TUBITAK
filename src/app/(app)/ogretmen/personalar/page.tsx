@@ -1,4 +1,4 @@
-import { BotIcon, FlaskConicalIcon, PlusIcon } from "lucide-react";
+import { BotIcon, FlaskConicalIcon, PlusIcon, VenetianMaskIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -20,6 +20,7 @@ export default function PersonasPage() {
   return (
     <div className="grid gap-8">
       <PageHeader
+        icon={VenetianMaskIcon}
         title="Personalar"
         description="Pedagojik personalar: web robotunun karakteri ve öğretim yöntemi. Bir personayı yayımlayıp bir ödeve bağladığınızda, öğrenciler o ödevde robotla bu personayla konuşur."
         actions={

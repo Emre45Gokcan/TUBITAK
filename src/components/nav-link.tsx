@@ -4,6 +4,21 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
+export type NavItem = {
+  href: string;
+  label: string;
+  /** Highlight only on the page itself, not on its sub-pages (e.g. /admin). */
+  exact?: boolean;
+  /** Sub-paths that belong to another menu item (e.g. /ogretmen/personalar under /ogretmen). */
+  except?: string[];
+};
+
+/** Whether a menu item is the current section; shared by the inline menu and the phone menu. */
+export function isNavActive(pathname: string, { href, exact = false, except = [] }: NavItem) {
+  const inside = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
+  return pathname === href || (!exact && pathname.startsWith(`${href}/`) && !except.some(inside));
+}
+
 export function NavLink({
   href,
   exact = false,
@@ -12,14 +27,10 @@ export function NavLink({
 }: {
   href: string;
   exact?: boolean;
-  /** Sub-paths that belong to another menu item (e.g. /ogretmen/personalar under /ogretmen). */
   except?: string[];
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
-  const inside = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
-  const active =
-    pathname === href || (!exact && pathname.startsWith(`${href}/`) && !except.some(inside));
+  const active = isNavActive(usePathname(), { href, label: "", exact, except });
   return (
     <Link
       href={href}

@@ -156,3 +156,51 @@
     @apply font-sans;
   }
 }
+/* Tables (src/components/ui/table.tsx). A wide table scrolls sideways in its container; a soft shadow on
+   the edge shows that there is more. The two card-coloured covers scroll with the content and hide each
+   shadow once that end is reached. */
+@utility scroll-shadow-x {
+  background:
+    linear-gradient(to right, var(--card) 40%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--card) 40%, transparent) right / 2rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, oklch(0 0 0 / 0.14), transparent) left / 0.75rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, oklch(0 0 0 / 0.14), transparent) right / 0.75rem 100% no-repeat scroll;
+}
+
+/* A `stacked` table becomes one card per row on phones, and each cell shows its column name (`label`).
+   Not in a layer on purpose: it has to win over the cells' own utilities (padding, nowrap, alignment). */
+@media (width < 40rem) {
+  table[data-stacked] {
+    display: block;
+  }
+  table[data-stacked] > thead {
+    display: none;
+  }
+  table[data-stacked] > tbody {
+    display: grid;
+    gap: 0.5rem;
+  }
+  table[data-stacked] > tbody > tr {
+    display: grid;
+    gap: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 0.5rem 0.75rem;
+  }
+  table[data-stacked] > tbody > tr > td {
+    display: block;
+    padding: 0.125rem 0;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  table[data-stacked] > tbody > tr > td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 0.75rem;
+  }
+  table[data-stacked] > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted-foreground);
+  }
+}

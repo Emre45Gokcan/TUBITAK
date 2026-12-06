@@ -77,7 +77,7 @@ async function Users({ searchParams }: Pick<PageProps<"/admin/kullanicilar">, "s
           <p className="text-sm text-muted-foreground">{total} kullanıcı</p>
           {rows.length > 0 && (
             <div className="overflow-x-auto">
-              <Table>
+              <Table stacked>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Ad soyad</TableHead>
@@ -95,14 +95,14 @@ async function Users({ searchParams }: Pick<PageProps<"/admin/kullanicilar">, "s
                           {u.name}
                         </Link>
                       </TableCell>
-                      <TableCell>{u.email}</TableCell>
-                      <TableCell>
+                      <TableCell label="E-posta">{u.email}</TableCell>
+                      <TableCell label="Rol">
                         <RoleBadge role={u.role} />
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Durum">
                         <StatusBadge status={u.status} />
                       </TableCell>
-                      <TableCell>{formatDate(u.createdAt)}</TableCell>
+                      <TableCell label="Kayıt">{formatDate(u.createdAt)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

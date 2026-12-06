@@ -3,14 +3,22 @@
 import * as React from "react"
 import { cn } from "cn"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+  className,
+  stacked = false,
+  ...props
+}: React.ComponentProps<"table"> & {
+  /** On phones, show one card per row; give each cell a `label` (styles in globals.css). */
+  stacked?: boolean
+}) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="relative w-full overflow-x-auto scroll-shadow-x"
     >
       <table
         data-slot="table"
+        data-stacked={stacked || undefined}
         className={cn("w-full caption-bottom text-sm", className)}
         {...props}
       />
@@ -77,16 +85,28 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   )
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+function TableCell({
+  className,
+  label,
+  children,
+  ...props
+}: React.ComponentProps<"td"> & {
+  /** Column name shown next to the value when a `stacked` table is shown as cards. */
+  label?: string
+}) {
   return (
     <td
       data-slot="table-cell"
+      data-label={label}
       className={cn(
         "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
-    />
+    >
+      {/* One wrapper, so the card layout always has exactly a label and a value. */}
+      {label ? <span data-slot="table-cell-value">{children}</span> : children}
+    </td>
   )
 }
 

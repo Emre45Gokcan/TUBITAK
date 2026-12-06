@@ -370,7 +370,7 @@ export async function ClassroomDetail({ viewer, classroom: c, students, assignme
             <p className="text-sm text-muted-foreground">Bu sınıfa henüz katılan öğrenci yok.</p>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table stacked>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Ad soyad</TableHead>
@@ -393,8 +393,8 @@ export async function ClassroomDetail({ viewer, classroom: c, students, assignme
                           s.name
                         )}
                       </TableCell>
-                      <TableCell>{s.email}</TableCell>
-                      <TableCell>{formatDate(s.enrolledAt)}</TableCell>
+                      <TableCell label="E-posta">{s.email}</TableCell>
+                      <TableCell label="Katılma tarihi">{formatDate(s.enrolledAt)}</TableCell>
                       <TableCell className="text-right">
                         <ActionButton
                           action={removeStudentAction}

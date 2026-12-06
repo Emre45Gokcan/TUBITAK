@@ -1,20 +1,20 @@
 import { LogOutIcon } from "lucide-react";
 import Link from "next/link";
-import { NavLink } from "@/components/nav-link";
+import { MobileNav } from "@/components/mobile-nav";
+import { NavLink, type NavItem } from "@/components/nav-link";
 import { buttonVariants } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { signOutAction } from "@/server/actions/auth";
 import { webRobotEnabled } from "@/server/companion/config";
 import { type CurrentUser, getCurrentUser } from "@/server/session";
-
-type NavItem = { href: string; label: string; except?: string[] };
 
 async function linksFor(user: CurrentUser): Promise<NavItem[]> {
   if (user.status !== "active") return [];
   switch (user.role) {
     case "admin":
       return [
-        { href: "/admin", label: "Genel bakış" },
+        { href: "/admin", label: "Genel bakış", exact: true },
         { href: "/admin/kullanicilar", label: "Kullanıcılar" },
         { href: "/admin/siniflar", label: "Sınıflar" },
         { href: "/admin/ozellikler", label: "Özellikler" },
@@ -53,29 +53,38 @@ export async function UserNav() {
     );
   }
 
-  // Exact-match the role home so "Genel bakış" isn't highlighted on sub-pages.
   const links = await linksFor(user);
+  // A long menu (the admin's) folds into the menu button on tablets too; short ones only on phones.
+  const long = links.length > 5;
   return (
-    <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
-      <nav className="flex flex-wrap items-center gap-1" aria-label="Ana menü">
-        {links.map((link) => (
-          <NavLink key={link.href} href={link.href} exact={link.href === "/admin"} except={link.except}>
-            {link.label}
-          </NavLink>
-        ))}
-      </nav>
-      <div className="flex items-center gap-2">
-        <Link href="/hesap" className="grid text-right text-sm leading-tight hover:underline">
-          <span className="font-medium">{user.name}</span>
-          <span className="text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</span>
-        </Link>
-        <form action={signOutAction}>
-          <button type="submit" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
-            <LogOutIcon aria-hidden />
-            <span className="sr-only">Çıkış yap</span>
-          </button>
-        </form>
+    <>
+      <div className={cn("flex-1 flex-wrap items-center justify-between gap-2", long ? "hidden lg:flex" : "hidden md:flex")}>
+        <nav className="flex flex-wrap items-center gap-1" aria-label="Ana menü">
+          {links.map((link) => (
+            <NavLink key={link.href} href={link.href} exact={link.exact} except={link.except}>
+              {link.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="flex items-center gap-2">
+          <Link href="/hesap" className="grid text-right text-sm leading-tight hover:underline">
+            <span className="font-medium">{user.name}</span>
+            <span className="text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</span>
+          </Link>
+          <form action={signOutAction}>
+            <button type="submit" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+              <LogOutIcon aria-hidden />
+              <span className="sr-only">Çıkış yap</span>
+            </button>
+          </form>
+        </div>
       </div>
-    </div>
+      <MobileNav
+        links={links}
+        name={user.name}
+        roleLabel={ROLE_LABELS[user.role]}
+        className={long ? "lg:hidden" : "md:hidden"}
+      />
+    </>
   );
 }

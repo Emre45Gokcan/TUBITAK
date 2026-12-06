@@ -61,7 +61,7 @@ export function AgentPolicyForm({ policy }: { policy: AgentPolicy }) {
               min={AGENT_POLICY_BOUNDS[key].min}
               max={AGENT_POLICY_BOUNDS[key].max}
               defaultValue={policy[key]}
-              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm"
             />
           </div>
         ))}
@@ -77,7 +77,7 @@ export function AgentPolicyForm({ policy }: { policy: AgentPolicy }) {
             min={AGENT_POLICY_BOUNDS.maxRunTokens.min}
             max={AGENT_POLICY_BOUNDS.maxRunTokens.max}
             defaultValue={policy.maxRunTokens}
-            className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+            className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm"
           />
         </div>
         <div className="grid gap-1.5">
@@ -90,7 +90,7 @@ export function AgentPolicyForm({ policy }: { policy: AgentPolicy }) {
             min={AGENT_POLICY_BOUNDS.maxRunCostUsd.min}
             max={AGENT_POLICY_BOUNDS.maxRunCostUsd.max}
             defaultValue={policy.maxRunCostUsd}
-            className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+            className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm"
           />
         </div>
       </fieldset>

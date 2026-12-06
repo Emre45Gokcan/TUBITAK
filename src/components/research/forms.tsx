@@ -19,7 +19,7 @@ function useToastAction(action: Action) {
   }, initialActionState);
 }
 
-const inputClass = "h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm";
+const inputClass = "h-8 rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm";
 
 /** Researcher: run a preset synthetic evaluation (optionally another seed, fewer repetitions). */
 export function RunEvaluationForm({ experiments }: { experiments: { id: string; title: string; description: string; seed: number; repetitions: number }[] }) {

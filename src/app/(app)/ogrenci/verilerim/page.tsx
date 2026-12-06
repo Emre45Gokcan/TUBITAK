@@ -50,7 +50,7 @@ async function MyData() {
             <p className="text-sm text-muted-foreground">Saklanan bir konuşman yok.</p>
           ) : (
             <div className="overflow-x-auto">
-              <Table data-testid="my-data">
+              <Table data-testid="my-data" stacked>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Sınıf</TableHead>
@@ -64,12 +64,14 @@ async function MyData() {
                 <TableBody>
                   {classes.map((c) => (
                     <TableRow key={c.classroomId}>
-                      <TableCell>{c.classroomName}</TableCell>
-                      <TableCell className="text-right tabular-nums">{c.conversations}</TableCell>
-                      <TableCell className="text-right tabular-nums">{c.messages}</TableCell>
-                      <TableCell className="text-right tabular-nums">{c.images}</TableCell>
-                      <TableCell>Son mesajdan {c.retentionDays} gün</TableCell>
-                      <TableCell>{c.transcriptAccess ? "Evet (okul onayıyla)" : "Hayır, yalnızca sayısal özetler"}</TableCell>
+                      <TableCell className="max-sm:font-medium">{c.classroomName}</TableCell>
+                      <TableCell label="Konuşma" className="text-right tabular-nums">{c.conversations}</TableCell>
+                      <TableCell label="Mesaj" className="text-right tabular-nums">{c.messages}</TableCell>
+                      <TableCell label="Fotoğraf" className="text-right tabular-nums">{c.images}</TableCell>
+                      <TableCell label="Saklama">Son mesajdan {c.retentionDays} gün</TableCell>
+                      <TableCell label="Öğretmen konuşmaları okuyabilir mi?">
+                        {c.transcriptAccess ? "Evet (okul onayıyla)" : "Hayır, yalnızca sayısal özetler"}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -134,7 +136,7 @@ async function MyData() {
             </CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto">
-            <Table data-testid="my-assessments">
+            <Table data-testid="my-assessments" stacked>
               <TableHeader>
                 <TableRow>
                   <TableHead>Sınıf</TableHead>
@@ -147,13 +149,13 @@ async function MyData() {
               <TableBody>
                 {assessments.map((a) => (
                   <TableRow key={a.id}>
-                    <TableCell>{a.classroomName}</TableCell>
-                    <TableCell>{formatDate(a.date)}</TableCell>
-                    <TableCell>{a.title}</TableCell>
-                    <TableCell>
+                    <TableCell className="max-sm:font-medium">{a.classroomName}</TableCell>
+                    <TableCell label="Tarih">{formatDate(a.date)}</TableCell>
+                    <TableCell label="Ölçme">{a.title}</TableCell>
+                    <TableCell label="Ders · Konu">
                       {SUBJECT_LABELS[a.subject as Subject] ?? a.subject} · {a.topic}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell label="Puan" className="text-right tabular-nums">
                       {a.score.toLocaleString("tr-TR")}/{a.maxScore.toLocaleString("tr-TR")}
                     </TableCell>
                   </TableRow>

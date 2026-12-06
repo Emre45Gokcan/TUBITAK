@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ImagePrepareError, type PreparedImage, prepareImage } from "@/lib/browser/image-prepare";
+import { useTouchDevice } from "@/lib/browser/use-touch-device";
 import { type MicRecording, startMicRecording } from "@/lib/browser/mic-recorder";
 import {
   COMPANION_IMAGE_TYPES,
@@ -137,6 +138,8 @@ export function CompanionChat({
   const [preparingImage, setPreparingImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const network = useSyncExternalStore(subscribeNetwork, networkSnapshot, () => "online" as const);
+  // Phones and tablets have no Esc or Shift key to mention, and can use a camera.
+  const touch = useTouchDevice();
   // Unique per instance: a hidden, still-mounted chat from another page may share the document.
   const textId = useId();
 
@@ -396,14 +399,14 @@ export function CompanionChat({
 
   return (
     <div
-      className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]"
+      className="grid gap-6 md:grid-cols-[minmax(0,15rem)_1fr] lg:grid-cols-[minmax(0,22rem)_1fr]"
       onKeyDown={(event) => {
         if (event.key === "Escape" && state.phase === "listening") cancelListening();
       }}
     >
       <section aria-label="Robot" className="grid content-start gap-4">
-        {/* Smaller on phones so the conversation stays close to the controls. */}
-        <div className="relative mx-auto w-full max-w-64 overflow-hidden rounded-2xl sm:max-w-80 lg:max-w-none">
+        {/* Smaller on phones so the conversation stays close to the controls; fills its column from tablets up. */}
+        <div className="relative mx-auto w-full max-w-44 overflow-hidden rounded-2xl sm:max-w-64 md:max-w-none">
           <RobotFace emotion={state.emotion} phase={state.phase} look={look} />
         </div>
         <p role="status" aria-live="polite" className="text-center text-sm font-medium" data-testid="companion-status">
@@ -451,7 +454,8 @@ export function CompanionChat({
           )}
         </div>
         <p className="text-center text-xs text-muted-foreground">
-          En fazla {COMPANION_MAX_RECORDING_SECONDS} saniye. Kaydı bitirince gönderilir; Esc ile iptal edebilirsin.
+          En fazla {COMPANION_MAX_RECORDING_SECONDS} saniye. Kaydı bitirince gönderilir
+          {touch ? "." : "; Esc ile iptal edebilirsin."}
         </p>
 
         <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
@@ -506,7 +510,7 @@ export function CompanionChat({
           role="log"
           aria-live="polite"
           aria-label="Konuşma metni"
-          className="grid max-h-[28rem] min-h-40 content-start gap-3 overflow-y-auto rounded-xl border p-3"
+          className="grid max-h-[60dvh] min-h-40 content-start gap-3 overflow-y-auto rounded-xl border p-3 md:max-h-[28rem]"
           data-testid="companion-log"
         >
           {messages.length === 0 && (
@@ -630,11 +634,10 @@ export function CompanionChat({
                 submitText();
               }
             }}
-            placeholder={
-              imagesAllowed
-                ? "Mesajını yaz ya da fotoğraf ekle… (Enter gönderir, Shift+Enter yeni satır)"
-                : "Mesajını yaz… (Enter gönderir, Shift+Enter yeni satır)"
-            }
+            enterKeyHint="send"
+            placeholder={`${imagesAllowed ? "Mesajını yaz ya da fotoğraf ekle…" : "Mesajını yaz…"}${
+              touch ? "" : " (Enter gönderir, Shift+Enter yeni satır)"
+            }`}
             disabled={busy}
             aria-describedby={`${textId}-hint`}
           />

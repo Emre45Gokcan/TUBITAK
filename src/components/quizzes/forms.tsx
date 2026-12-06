@@ -186,7 +186,7 @@ export function QuizItemForm({
                   defaultValue={values[`option${n}`]}
                   maxLength={QUIZ_LIMITS.optionMax}
                   aria-label={`${n}. seçenek`}
-                  className="h-8 flex-1 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm"
                 />
               </div>
             ))}
@@ -238,7 +238,7 @@ export function AiDraftForm({ quizId, revision }: { quizId: string; revision: nu
               min={0}
               max={5}
               defaultValue={t === "multiple_choice" ? 2 : 1}
-              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm"
             />
           </div>
         ))}
@@ -322,7 +322,7 @@ export function AttemptReviewForm({ attemptId, items, feedback }: { attemptId: s
                   required
                   value={scores[item.responseId]}
                   onChange={(e) => setScores((s) => ({ ...s, [item.responseId]: e.target.value }))}
-                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm"
                 />
               </div>
             </>

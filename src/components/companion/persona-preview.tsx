@@ -39,7 +39,7 @@ export function PersonaPreview({
     <div className="grid gap-4">
       <div className="grid max-w-md gap-1.5">
         <Label htmlFor={selectId}>Önizlenen persona</Label>
-        <NativeSelect id={selectId} value={ref} onChange={(event) => setRef(event.target.value)}>
+        <NativeSelect id={selectId} value={ref} onChange={(event) => setRef(event.target.value)} className="w-full min-w-0">
           {groups.map(({ group, items }) => (
             <optgroup key={group} label={GROUP_LABELS[group]}>
               {items.map((o) => (

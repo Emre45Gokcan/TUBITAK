@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CameraIcon,
   CircleAlertIcon,
   ImagePlusIcon,
   InfoIcon,
@@ -145,6 +146,8 @@ export function CompanionChat({
 
   const recording = useRef<MicRecording | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  // Phones and tablets only: opens the camera straight away, so a photo needn't be saved to the gallery first.
+  const cameraInput = useRef<HTMLInputElement | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
   const objectUrls = useRef<string[]>([]);
   const active = useRef(true);
@@ -586,16 +589,16 @@ export function CompanionChat({
 
         <form onSubmit={submitText} className="grid gap-2">
           {imagesAllowed && (pendingImage || preparingImage || imageError) && (
-            <div className="flex flex-wrap items-start gap-3 rounded-lg border p-2" data-testid="image-pending">
+            <div className="flex items-start gap-3 rounded-lg border p-2" data-testid="image-pending">
               {pendingImage && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={pendingImage.url}
                   alt="Gönderilecek fotoğrafın önizlemesi"
-                  className="size-24 rounded-md border bg-background object-contain"
+                  className="size-20 shrink-0 rounded-md border bg-background object-contain sm:size-24"
                 />
               )}
-              <div className="grid min-w-0 flex-1 gap-1 text-xs">
+              <div className="grid min-w-0 flex-1 justify-items-start gap-1.5 text-xs">
                 {preparingImage && (
                   <span className="flex items-center gap-1.5 text-muted-foreground">
                     <Loader2Icon className="size-3.5 animate-spin" aria-hidden />
@@ -613,13 +616,13 @@ export function CompanionChat({
                     {imageError}
                   </span>
                 )}
+                {(pendingImage || imageError) && (
+                  <Button type="button" variant="outline" size="xs" onClick={removeImage} disabled={busy}>
+                    <XIcon aria-hidden />
+                    {pendingImage ? "Fotoğrafı kaldır" : "Kapat"}
+                  </Button>
+                )}
               </div>
-              {(pendingImage || imageError) && (
-                <Button type="button" variant="ghost" size="xs" onClick={removeImage} disabled={busy}>
-                  <XIcon aria-hidden />
-                  {pendingImage ? "Fotoğrafı kaldır" : "Kapat"}
-                </Button>
-              )}
             </div>
           )}
           <Label htmlFor={textId}>Yazarak konuş</Label>
@@ -635,59 +638,85 @@ export function CompanionChat({
               }
             }}
             enterKeyHint="send"
-            placeholder={`${imagesAllowed ? "Mesajını yaz ya da fotoğraf ekle…" : "Mesajını yaz…"}${
-              touch ? "" : " (Enter gönderir, Shift+Enter yeni satır)"
-            }`}
+            placeholder={
+              (imagesAllowed ? `Mesajını yaz ya da fotoğraf ${touch ? "çek" : "ekle"}…` : "Mesajını yaz…") +
+              (touch ? "" : " (Enter gönderir, Shift+Enter yeni satır)")
+            }
             disabled={busy}
             aria-describedby={`${textId}-hint`}
           />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span id={`${textId}-hint`} className="text-xs text-muted-foreground">
-              {draft.length}/{COMPANION_MAX_TEXT_CHARS}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {imagesAllowed && (
-                <>
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept={COMPANION_IMAGE_TYPES.join(",")}
-                    className="hidden"
-                    tabIndex={-1}
-                    aria-hidden
-                    onChange={(event) => void chooseImage(event)}
-                    data-testid="image-input"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => fileInput.current?.click()}
-                    disabled={busy || preparingImage}
-                  >
-                    <ImagePlusIcon aria-hidden />
-                    {pendingImage ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}
-                  </Button>
-                </>
-              )}
-              {mode === "student" && messages.length > 0 && (
-                <Button type="button" variant="ghost" onClick={newConversation} disabled={busy}>
-                  <RotateCcwIcon aria-hidden />
-                  Yeni konuşma
+          <span id={`${textId}-hint`} className="-mt-1 justify-self-end text-xs text-muted-foreground tabular-nums">
+            {draft.length}/{COMPANION_MAX_TEXT_CHARS}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {imagesAllowed && (
+              <>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept={COMPANION_IMAGE_TYPES.join(",")}
+                  className="hidden"
+                  tabIndex={-1}
+                  aria-hidden
+                  onChange={(event) => void chooseImage(event)}
+                  data-testid="image-input"
+                />
+                {touch && (
+                  <>
+                    {/* `capture` opens the rear camera; the photo then goes through the same preparation
+                        (rotation, size, no EXIF) as one from the gallery. */}
+                    <input
+                      ref={cameraInput}
+                      type="file"
+                      accept={COMPANION_IMAGE_TYPES.join(",")}
+                      capture="environment"
+                      className="hidden"
+                      tabIndex={-1}
+                      aria-hidden
+                      onChange={(event) => void chooseImage(event)}
+                      data-testid="camera-input"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => cameraInput.current?.click()}
+                      disabled={busy || preparingImage}
+                    >
+                      <CameraIcon aria-hidden />
+                      {pendingImage ? "Yeniden çek" : "Fotoğraf çek"}
+                    </Button>
+                  </>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => fileInput.current?.click()}
+                  disabled={busy || preparingImage}
+                >
+                  <ImagePlusIcon aria-hidden />
+                  {touch ? "Galeri" : pendingImage ? "Fotoğrafı değiştir" : "Fotoğraf ekle"}
                 </Button>
-              )}
-              <Button
-                type="submit"
-                disabled={busy || preparingImage || (!draft.trim() && !pendingImage) || network === "offline"}
-              >
-                <SendIcon aria-hidden />
-                Gönder
+              </>
+            )}
+            {mode === "student" && messages.length > 0 && (
+              <Button type="button" variant="ghost" onClick={newConversation} disabled={busy}>
+                <RotateCcwIcon aria-hidden />
+                Yeni konuşma
               </Button>
-            </div>
+            )}
+            <Button
+              type="submit"
+              className="ml-auto"
+              disabled={busy || preparingImage || (!draft.trim() && !pendingImage) || network === "offline"}
+            >
+              <SendIcon aria-hidden />
+              Gönder
+            </Button>
           </div>
           {imagesAllowed && (
             <p className="text-xs text-muted-foreground">
-              Mesaj başına bir fotoğraf (JPEG, PNG veya WebP; en fazla 2 MB). Konum ve kamera bilgileri gönderilmeden
-              silinir. Fotoğrafta yüzün, adın ya da okul numaran görünmesin.{" "}
+              Mesaj başına bir fotoğraf (JPEG, PNG veya WebP). Büyük fotoğraflar gönderilmeden önce küçültülür; konum
+              ve kamera bilgileri silinir. Fotoğrafta yüzün, adın ya da okul numaran görünmesin.{" "}
               {mode === "student"
                 ? "Fotoğraf konuşmanla birlikte saklanır ve konuşmayla birlikte silinir."
                 : "Önizleme fotoğrafları kaydedilmez ve yalnızca gönderildikleri mesajda kullanılır."}

@@ -78,6 +78,9 @@ test.describe("öğrenci A", () => {
   test("fotoğrafı önizler, kaldırır; yazarak ve sesle sorar; fotoğraflar konuşmada kalır", async ({ page }) => {
     await useSyntheticMicrophone(page);
     await page.goto(`/ogrenci/siniflar/${fixture().classrooms.math}/odevler/${assignmentId}`);
+    // A computer gets one button for a file; the camera button is for phones and tablets.
+    await expect(page.getByRole("button", { name: "Fotoğraf ekle" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Fotoğraf çek" })).toHaveCount(0);
 
     // An unsupported type is refused in the browser, before any upload.
     const gif = await sharp({ create: { width: 20, height: 20, channels: 3, background: "#000" } }).gif().toBuffer();
@@ -155,3 +158,48 @@ for (const who of ["studentB", "outsider", "teacher"] as const) {
     });
   });
 }
+
+// On a phone the student can take the photo with the camera there and then, instead of saving it and
+// choosing it from the gallery. Runs last: the tests above count this student's photos.
+test.describe("öğrenci A telefonda", () => {
+  test.use({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, storageState: storageState("studentA") });
+
+  test("kamerayla çektiği fotoğrafı hazırlayıp sorusuyla gönderir", async ({ page }) => {
+    await page.goto(`/ogrenci/siniflar/${fixture().classrooms.math}/odevler/${assignmentId}`);
+    // The desktop's single button becomes a camera button and a gallery button.
+    await expect(page.getByRole("button", { name: "Galeri", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Fotoğraf ekle" })).toHaveCount(0);
+
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Fotoğraf çek" }).tap();
+    const camera = await chooser;
+    // `capture` makes the phone open its rear camera rather than the file picker.
+    expect(await camera.element().getAttribute("capture")).toBe("environment");
+    // Like a phone photo: large, taken sideways (EXIF orientation 6) and carrying camera and GPS data.
+    await camera.setFiles({
+      name: "IMG_0001.jpg",
+      mimeType: "image/jpeg",
+      buffer: await syntheticImage("jpeg", { width: 3000, height: 4000, exif: true, orientation: 6 }),
+    });
+    // Turned upright and scaled down in the browser before anything is uploaded.
+    await expect(pending(page)).toBeVisible();
+    await expect(page.getByTestId("image-pending").filter({ visible: true })).toContainText("1568×1176");
+    await expect(page.getByRole("button", { name: "Yeniden çek" })).toBeVisible();
+
+    const response = talkResponse(page);
+    await page.getByRole("textbox", { name: "Yazarak konuş" }).fill("Defterimdeki bu denklemi nasıl çözerim?");
+    await page.getByRole("button", { name: "Gönder" }).tap();
+    const body = (await (await response).json()) as { imageUrl: string | null; text: string };
+    expect(body.imageUrl).toMatch(/^\/api\/companion\/images\/[0-9a-f-]{36}$/);
+    expect(body.text).toMatch(/görseli de aldım/);
+    await expect(pending(page)).toHaveCount(0);
+    await expect(log(page).getByRole("img", { name: "Gönderilen fotoğraf" }).last()).toHaveAttribute("src", /^blob:/);
+
+    // The stored copy is the upright, scaled JPEG without the camera's EXIF.
+    const stored = await page.request.get(body.imageUrl!);
+    expect(stored.status()).toBe(200);
+    const bytes = await stored.body();
+    expect(bytes.includes(Buffer.from(EXIF_MARKER))).toBe(false);
+    expect(await sharp(bytes).metadata()).toMatchObject({ format: "jpeg", width: 1568, height: 1176 });
+  });
+});
